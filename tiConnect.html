@@ -324,7 +324,7 @@
         activeCalculator = calc;
         
         if (calc) {
-            logToUI(`Physical device detected: ${calc.name || 'TI Calculator'}`, "success");
+            logToUI(`Library successfully captured device: ${calc.name || 'TI Calculator'}`, "success");
             
             UI.statusText.textContent = 'Connected';
             UI.statusText.className = 'font-medium text-emerald-400';
@@ -366,20 +366,42 @@
         }
 
         try {
-            // Remove the direct call to init() as it may not exist in this version
+            // NATIVE BROWSER LISTENERS (To prove hardware works)
+            navigator.usb.addEventListener('connect', async (event) => {
+                logToUI(`NATIVE BROWSER: Detected plug-in of ${event.device.productName || 'TI Device'} (PID: 0x${event.device.productId.toString(16)})`, "system");
+                const devs = await navigator.usb.getDevices();
+                logToUI(`Browser currently has permission for ${devs.length} device(s).`, "info");
+            });
+
+            navigator.usb.addEventListener('disconnect', (event) => {
+                logToUI(`NATIVE BROWSER: Detected unplug of ${event.device.productName || 'TI Device'}`, "warn");
+            });
+
+            // Inspect the library internals for debugging
+            logToUI(`Diagnostic - Library exports: ${Object.keys(ticalcUsb).join(', ')}`, "info");
+            if (ticalc) logToUI(`Diagnostic - ticalc keys: ${Object.keys(ticalc).join(', ')}`, "info");
+
+            // Attempt initialization if the method exists
             if (typeof ticalc.init === 'function') {
-                await ticalc.init();
+                logToUI("Calling ticalc.init({ supportLevel: 'beta' })...", "info");
+                await ticalc.init({ supportLevel: 'beta' });
+            } else if (typeof ticalcUsb.init === 'function') {
+                logToUI("Calling ticalcUsb.init({ supportLevel: 'beta' })...", "info");
+                await ticalcUsb.init({ supportLevel: 'beta' });
             }
             
-            ticalc.addEventListener('connect', (calc) => {
-                updateConnectionState(calc);
-            });
-            
-            ticalc.addEventListener('disconnect', (calc) => {
-                updateConnectionState(null);
-            });
-            
-            logToUI("ticalc-usb library initialized successfully.", "system");
+            if (ticalc.addEventListener) {
+                ticalc.addEventListener('connect', (calc) => {
+                    updateConnectionState(calc);
+                });
+                
+                ticalc.addEventListener('disconnect', (calc) => {
+                    updateConnectionState(null);
+                });
+                logToUI("Library listeners attached.", "system");
+            } else {
+                logToUI("WARNING: ticalc.addEventListener is missing! Library may not catch events.", "error");
+            }
         } catch (err) {
             if (err.name === 'SecurityError' || err.message.includes('permissions policy')) {
                 document.getElementById('usbWarning').classList.remove('hidden');
@@ -400,31 +422,17 @@
         }
         
         try {
-            logToUI("Prompting for USB permission. Look for a browser popup...", "info");
-            logToUI("If your device doesn't show up: 1. Turn it ON. 2. Ensure it's a DATA cable.", "warn");
+            logToUI("Prompting for USB permission...", "info");
             
-            // Bypass the library's strict filters and use native WebUSB (which we know works for PID 0xe008)
+            // Bypass the library's strict filters and use native WebUSB
             const device = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x0451 }] });
             logToUI(`Permission granted for: ${device.productName || 'TI-84 Plus CE'} (PID: 0x${device.productId.toString(16)})`, "success");
             
-            // Give the library a second to auto-bind. If it doesn't, prompt a physical reconnect.
-            setTimeout(async () => {
-                if (!activeCalculator) {
-                    // Try to kickstart the library now that we have permission
-                    if (typeof ticalc.init === 'function') {
-                        try { await ticalc.init(); } catch (err) {}
-                    }
-                    
-                    if (!activeCalculator) {
-                        logToUI("Permission saved! To finalize the connection, please UNPLUG the calculator and PLUG IT BACK IN.", "system");
-                        logToUI("The app will automatically detect it when it physically reconnects.", "system");
-                    }
-                }
-            }, 1000);
+            logToUI("STEP 2: Unplug the calculator now, wait 2 seconds, and plug it back in.", "warn");
+            logToUI("Watch the terminal for 'NATIVE BROWSER' events to confirm physical connection.", "system");
             
         } catch (err) {
             logToUI(`Connection aborted or failed: ${err.message}`, "error");
-            logToUI("CHROMEBOOK FIX: Go to Settings -> Search 'USB' -> 'Manage USB devices'. Ensure the calculator is toggled OFF for Android/Linux. Then RESTART your Chromebook.", "system");
         }
     });
 
