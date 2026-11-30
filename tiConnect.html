@@ -393,7 +393,7 @@
     // Run setup on load
     setupTicalc();
 
-    UI.btnConnect.addEventListener('click', async () => {
+    UI.btnConnect.addEventListener('click', async (e) => {
         if (activeCalculator) {
             logToUI("Please unplug the calculator to disconnect.", "info");
             return;
@@ -401,7 +401,18 @@
         
         try {
             logToUI("Prompting for USB permission. Look for a browser popup...", "info");
-            logToUI("If your device doesn't show up: 1. Turn it ON. 2. Ensure it's a DATA cable (not charge-only). 3. Close TI Connect CE if open.", "warn");
+            
+            // Debug mode to see if Chromebook is hiding the device behind a different ID
+            if (e.shiftKey) {
+                logToUI("[DEBUG MODE] Shift-click detected. Requesting ALL USB devices...", "warn");
+                const device = await navigator.usb.requestDevice({ acceptAllDevices: true });
+                logToUI(`Raw Device Found: ${device.productName} (VID: 0x${device.vendorId.toString(16)}, PID: 0x${device.productId.toString(16)})`, "system");
+                logToUI("Note: Debug mode doesn't connect the manager, it just tests browser visibility. Reload to try normal connection.", "info");
+                return;
+            }
+
+            logToUI("If your device doesn't show up: 1. Turn it ON. 2. Ensure it's a DATA cable.", "warn");
+            logToUI("CHROMEBOOK USERS: If prompted to connect to Android/Linux, say NO. (Hold SHIFT and click Connect to run a debug visibility test).", "system");
             
             if (typeof ticalc.choose === 'function') {
                 await ticalc.choose();
@@ -412,7 +423,8 @@
             }
         } catch (err) {
             logToUI(`Connection aborted or failed: ${err.message}`, "error");
-            logToUI("WINDOWS USERS: If the device list was empty, the official TI driver may be blocking WebUSB. You can use 'Zadig' to switch the calculator's driver to WinUSB.", "system");
+            logToUI("CHROMEBOOK FIX: Go to Settings -> Search 'USB' -> 'Manage USB devices'. Ensure the calculator is toggled OFF for Android/Linux. Then RESTART your Chromebook.", "system");
+            logToUI("WINDOWS FIX: The official TI driver may be blocking WebUSB. Use 'Zadig' to switch the calculator's driver to WinUSB.", "system");
         }
     });
 
