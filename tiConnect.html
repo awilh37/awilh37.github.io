@@ -415,6 +415,32 @@
     // Run setup on load
     setupTicalc();
 
+    // --- Force Connection Bridge ---
+    function forceLibraryConnection(device) {
+        try {
+            // Create a synthetic connect event to trick the library into capturing the device
+            // without requiring a physical unplug/replug on ChromeOS.
+            const fakeEvent = new Event('connect');
+            fakeEvent.device = device;
+            navigator.usb.dispatchEvent(fakeEvent);
+            logToUI("Internal bridge: Forwarded device directly to library.", "system");
+        } catch(e) {
+            logToUI(`Bridge failed: ${e.message}`, "error");
+        }
+    }
+
+    // Check for already paired devices on load
+    setTimeout(async () => {
+        if (navigator.usb) {
+            const devs = await navigator.usb.getDevices();
+            const tiDevs = devs.filter(d => d.vendorId === 0x0451);
+            if (tiDevs.length > 0) {
+                logToUI(`Found ${tiDevs.length} previously paired device(s). Auto-connecting...`, "info");
+                tiDevs.forEach(forceLibraryConnection);
+            }
+        }
+    }, 1500);
+
     UI.btnConnect.addEventListener('click', async (e) => {
         if (activeCalculator) {
             logToUI("Please unplug the calculator to disconnect.", "info");
@@ -428,8 +454,8 @@
             const device = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x0451 }] });
             logToUI(`Permission granted for: ${device.productName || 'TI-84 Plus CE'} (PID: 0x${device.productId.toString(16)})`, "success");
             
-            logToUI("STEP 2: Unplug the calculator now, wait 2 seconds, and plug it back in.", "warn");
-            logToUI("Watch the terminal for 'NATIVE BROWSER' events to confirm physical connection.", "system");
+            logToUI("Directly passing device to library (no replug needed)...", "system");
+            forceLibraryConnection(device);
             
         } catch (err) {
             logToUI(`Connection aborted or failed: ${err.message}`, "error");
