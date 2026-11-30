@@ -5,468 +5,351 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>TI-84 Plus CE File Manager</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-        body { font-family: 'Inter', sans-serif; }
-        .log-box { font-family: 'Courier New', Courier, monospace; }
+        body { background: #0f172a; color: #f8fafc; font-family: 'Inter', -apple-system, sans-serif; }
+        .glass-panel { 
+            background: rgba(30, 41, 59, 0.7); 
+            backdrop-filter: blur(12px); 
+            border: 1px solid rgba(255, 255, 255, 0.1); 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        .file-drop {
+            border: 2px dashed rgba(148, 163, 184, 0.4);
+            transition: all 0.3s ease;
+        }
+        .file-drop.dragover {
+            border-color: #3b82f6;
+            background: rgba(59, 130, 246, 0.1);
+        }
+        .btn { transition: all 0.2s; }
+        .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     </style>
 </head>
-<body class="bg-gray-50 text-gray-900 min-h-screen p-4 sm:p-8">
+<body class="min-h-screen p-4 md:p-8 flex flex-col items-center">
 
-<div class="max-w-6xl mx-auto space-y-6">
-    <header class="text-center py-6">
-        <h1 class="text-3xl font-bold text-gray-800 flex items-center justify-center gap-3">
-            <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"></path></svg>
-            TI-84 CE Web Manager
-        </h1>
-        <p class="text-gray-500 mt-2">Connect, manage, and convert files for your calculator directly in the browser.</p>
-    </header>
+    <div class="w-full max-w-5xl mb-6 flex justify-between items-center glass-panel p-4 rounded-2xl">
+        <div class="flex items-center gap-3">
+            <div class="bg-blue-600 p-2 rounded-lg"><i class="fas fa-calculator text-xl"></i></div>
+            <h1 class="text-2xl font-bold tracking-tight">TI-84 Plus CE Manager</h1>
+        </div>
+        <div class="flex items-center gap-4">
+            <div id="connection-status" class="flex items-center gap-2 text-slate-400">
+                <div id="status-indicator" class="w-3 h-3 rounded-full bg-red-500"></div>
+                <span id="status-text" class="font-medium">Disconnected</span>
+            </div>
+            <button id="btn-connect" class="btn bg-blue-600 hover:bg-blue-500 text-white px-5 py-2 rounded-lg font-semibold flex items-center gap-2">
+                <i class="fab fa-usb"></i> Connect Calculator
+            </button>
+        </div>
+    </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        <!-- Left Column: Connection & Conversion -->
-        <div class="space-y-6 lg:col-span-1">
-            <!-- Connection Panel -->
-            <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                <h2 class="text-xl font-semibold mb-4 border-b pb-2">Device Connection</h2>
-                <div class="flex items-center justify-between mb-6">
-                    <div>
-                        <p class="text-sm text-gray-500">Status</p>
-                        <p id="statusText" class="font-medium text-red-500">Disconnected</p>
+    <div class="w-full max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Python to .8xv Converter -->
+        <div class="glass-panel p-6 rounded-2xl flex flex-col">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+                <i class="fab fa-python text-yellow-400"></i> Python to .8xv
+            </h2>
+            <p class="text-slate-400 text-sm mb-4">Drag and drop a `.py` file to wrap it in the TI AppVar format, ready for the calculator.</p>
+            
+            <div id="drop-zone" class="file-drop rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer flex-grow mb-4">
+                <i class="fas fa-file-upload text-4xl text-slate-400 mb-3"></i>
+                <h3 class="font-semibold text-lg">Upload Python File</h3>
+                <p class="text-slate-500 text-sm mt-1">Click or drag .py file here</p>
+                <input type="file" id="file-input" accept=".py" class="hidden">
+            </div>
+
+            <div id="converted-file-ui" class="hidden bg-slate-800 rounded-xl p-4 border border-slate-700 mt-auto">
+                <div class="flex justify-between items-center mb-3">
+                    <div class="flex items-center gap-2">
+                        <i class="fas fa-file-code text-blue-400 text-xl"></i>
+                        <div>
+                            <p id="calc-filename" class="font-bold font-mono">APP.8xv</p>
+                            <p id="calc-filesize" class="text-xs text-slate-400">0 bytes</p>
+                        </div>
                     </div>
-                    <div id="deviceInfo" class="hidden text-right">
-                        <p class="text-sm text-gray-500">Device</p>
-                        <p class="font-medium text-gray-700">TI-84 Plus CE</p>
-                    </div>
+                    <button id="btn-download" class="text-blue-400 hover:text-blue-300 text-sm" title="Download to PC">
+                        <i class="fas fa-download"></i> Save .8xv
+                    </button>
                 </div>
-                <button id="connectBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 px-4 rounded-lg transition-colors focus:ring-4 focus:ring-blue-200">
-                    Connect Calculator
+                <button id="btn-send" disabled class="btn w-full bg-emerald-600 hover:bg-emerald-500 text-white py-2 rounded-lg font-semibold flex items-center justify-center gap-2">
+                    <i class="fas fa-paper-plane"></i> Send to Calculator
                 </button>
             </div>
+        </div>
 
-            <!-- Conversion Panel -->
-            <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                <h2 class="text-xl font-semibold mb-4 border-b pb-2">Convert .py to .8xv</h2>
-                <div class="space-y-4">
+        <!-- Device Manager -->
+        <div class="glass-panel p-6 rounded-2xl flex flex-col">
+            <h2 class="text-xl font-bold mb-4 flex items-center gap-2">
+                <i class="fas fa-microchip text-purple-400"></i> Device Manager
+            </h2>
+            
+            <div id="device-overlay" class="flex-grow flex flex-col items-center justify-center text-center text-slate-400 bg-slate-800/50 rounded-xl border border-slate-700/50 p-6">
+                <i class="fas fa-plug text-4xl mb-3 opacity-50"></i>
+                <p>Connect a calculator to manage files and view device information.</p>
+            </div>
+
+            <div id="device-content" class="hidden flex-col h-full">
+                <div class="bg-slate-800 rounded-xl p-4 border border-slate-700 mb-4 flex justify-between items-center">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Select Python File</label>
-                        <input type="file" id="pyFileInput" accept=".py" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 transition-colors">
+                        <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Active Device</p>
+                        <p id="device-name" class="font-bold text-lg text-emerald-400">TI-84 Plus CE</p>
                     </div>
-                    <div class="flex gap-3">
-                        <button id="convertBtn" class="w-full bg-gray-800 hover:bg-gray-900 text-white font-medium py-2.5 px-4 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                            Convert & Download
-                        </button>
-                    </div>
+                    <i class="fas fa-check-circle text-2xl text-emerald-500"></i>
                 </div>
-            </div>
-        </div>
 
-        <!-- Right Column: File Manager -->
-        <div class="space-y-6 lg:col-span-2">
-            <!-- Send to Calculator Panel -->
-            <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 opacity-50 pointer-events-none transition-opacity" id="transferPanel">
-                <h2 class="text-xl font-semibold mb-4 border-b pb-2">Send to Calculator</h2>
-                <div class="flex flex-col sm:flex-row gap-4 items-end">
-                    <div class="flex-1 w-full">
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Select .8xv File to Transfer</label>
-                        <input type="file" id="sendFileInput" accept=".8xv" class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100 transition-colors">
+                <div class="flex-grow bg-slate-800 rounded-xl border border-slate-700 overflow-hidden flex flex-col">
+                    <div class="bg-slate-700/50 p-3 border-b border-slate-700 flex justify-between items-center">
+                        <h3 class="font-semibold text-sm">Transfer Log</h3>
+                        <button id="btn-clear-log" class="text-xs text-slate-400 hover:text-white">Clear</button>
                     </div>
-                    <button id="sendBtn" class="w-full sm:w-auto bg-green-600 hover:bg-green-700 text-white font-medium py-2.5 px-6 rounded-lg transition-colors focus:ring-4 focus:ring-green-200 whitespace-nowrap">
-                        Send File
-                    </button>
-                </div>
-                <!-- Transfer Progress (Hidden by default) -->
-                <div id="transferProgress" class="hidden mt-4">
-                    <div class="w-full bg-gray-200 rounded-full h-2.5">
-                        <div id="progressBar" class="bg-green-600 h-2.5 rounded-full" style="width: 0%"></div>
+                    <div id="transfer-logs" class="p-4 flex-grow overflow-y-auto space-y-2 font-mono text-sm text-slate-300 max-h-[250px]">
+                        <p class="text-slate-500">Waiting for transfer...</p>
                     </div>
-                    <p id="progressText" class="text-xs text-gray-500 mt-1 text-center">Transferring...</p>
-                </div>
-            </div>
-
-            <!-- Device Files Panel -->
-            <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 opacity-50 pointer-events-none transition-opacity flex flex-col h-[350px]" id="filesPanel">
-                <div class="flex justify-between items-center mb-4 border-b pb-2">
-                    <h2 class="text-xl font-semibold">Calculator Files</h2>
-                    <button id="refreshFilesBtn" class="text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 py-1.5 px-3 rounded flex items-center gap-2 transition-colors">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-                        Refresh List
-                    </button>
-                </div>
-                <div class="flex-1 overflow-y-auto bg-gray-50 rounded-lg border border-gray-200 p-2">
-                    <ul id="fileList" class="space-y-1">
-                        <li class="text-sm text-gray-500 italic p-2 text-center mt-10">Connect calculator to view files.</li>
-                    </ul>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- Log Panel -->
-    <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-        <div class="bg-gray-100 px-4 py-2 border-b border-gray-200 flex justify-between items-center">
-            <span class="text-xs font-semibold text-gray-600 uppercase tracking-wider">Activity Log</span>
-            <button id="clearLogBtn" class="text-xs text-gray-500 hover:text-gray-800">Clear</button>
-        </div>
-        <div id="logArea" class="p-4 h-48 overflow-y-auto log-box text-sm text-gray-700 bg-gray-50 whitespace-pre-wrap"></div>
-    </div>
-    
-    <!-- Custom Alert Box (Hidden by default) -->
-    <div id="messageBox" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
-        <div class="bg-white p-6 rounded-xl shadow-lg max-w-sm w-full mx-4">
-            <h3 id="messageTitle" class="text-lg font-bold mb-2">Message</h3>
-            <p id="messageText" class="text-gray-600 mb-6"></p>
-            <button id="messageCloseBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg">OK</button>
-        </div>
-    </div>
-</div>
+    <!-- The powerful magic: Loading ticalc-usb natively via dynamic ES Module import -->
+    <script type="module">
+        import { ticalc, tifiles } from 'https://esm.sh/ticalc-usb@1.0.4';
 
-<script>
-    // --- UI Utilities ---
-    const logArea = document.getElementById('logArea');
-    function log(msg) {
-        const time = new Date().toLocaleTimeString();
-        logArea.textContent += `[${time}] ${msg}\n`;
-        logArea.scrollTop = logArea.scrollHeight;
-    }
+        let activeCalculator = null;
+        let currentWrappedBytes = null;
+        let currentFileName = "";
 
-    document.getElementById('clearLogBtn').addEventListener('click', () => {
-        logArea.textContent = '';
-    });
+        const UI = {
+            btnConnect: document.getElementById('btn-connect'),
+            statusText: document.getElementById('status-text'),
+            statusIndicator: document.getElementById('status-indicator'),
+            deviceOverlay: document.getElementById('device-overlay'),
+            deviceContent: document.getElementById('device-content'),
+            deviceName: document.getElementById('device-name'),
+            dropZone: document.getElementById('drop-zone'),
+            fileInput: document.getElementById('file-input'),
+            convertedUI: document.getElementById('converted-file-ui'),
+            calcFilename: document.getElementById('calc-filename'),
+            calcFilesize: document.getElementById('calc-filesize'),
+            btnDownload: document.getElementById('btn-download'),
+            btnSend: document.getElementById('btn-send'),
+            logs: document.getElementById('transfer-logs')
+        };
 
-    function showMessage(title, text) {
-        document.getElementById('messageTitle').textContent = title;
-        document.getElementById('messageText').textContent = text;
-        document.getElementById('messageBox').style.display = 'flex';
-    }
+        function logToUI(msg, isError = false) {
+            if (UI.logs.innerHTML.includes("Waiting for transfer...")) UI.logs.innerHTML = '';
+            const p = document.createElement('p');
+            p.className = isError ? 'text-red-400' : 'text-emerald-400';
+            p.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            UI.logs.appendChild(p);
+            UI.logs.scrollTop = UI.logs.scrollHeight;
+        }
 
-    document.getElementById('messageCloseBtn').addEventListener('click', () => {
-        document.getElementById('messageBox').style.display = 'none';
-    });
+        document.getElementById('btn-clear-log').addEventListener('click', () => {
+            UI.logs.innerHTML = '<p class="text-slate-500">Waiting for transfer...</p>';
+        });
 
-    // --- WebUSB TI-84 CE Logic ---
-    let tiDevice = null;
-    const TI_VENDOR_ID = 0x0451; // Texas Instruments Vendor ID
-    let endpointIn = null;
-    let endpointOut = null;
-
-    document.getElementById('connectBtn').addEventListener('click', async () => {
-        try {
-            log("Requesting USB device (Vendor ID: 0x0451)...");
-            tiDevice = await navigator.usb.requestDevice({ filters: [{ vendorId: TI_VENDOR_ID }] });
+        // 1. AppVar (.8xv) Generator (Pure JavaScript implementation of TI-83+ File Format)
+        function generateAppVar(codeString, originalName) {
+            const encoder = new TextEncoder();
+            const dataBytes = encoder.encode(codeString);
+            const dataSize = dataBytes.length;
+            const varDataLen = dataSize + 2; 
             
-            await tiDevice.open();
-            log(`Opened device: ${tiDevice.productName}`);
+            const dataSection = new Uint8Array(17 + varDataLen);
+            let offset = 0;
             
-            if (tiDevice.configuration === null) {
-                await tiDevice.selectConfiguration(1);
+            // Length metadata
+            dataSection[offset++] = varDataLen & 0xFF;
+            dataSection[offset++] = (varDataLen >> 8) & 0xFF;
+            dataSection[offset++] = 0x15; // Type 0x15 = AppVar
+            
+            // 8-byte padded name
+            const safeName = originalName.replace(/\.py$/i, '').replace(/[^A-Z0-9]/gi, '').toUpperCase().substring(0, 8);
+            for (let i = 0; i < 8; i++) {
+                dataSection[offset++] = i < safeName.length ? safeName.charCodeAt(i) : 0x00;
             }
             
-            await tiDevice.claimInterface(0); // Standard interface for TI devices
+            dataSection[offset++] = 0x00; // Version
+            dataSection[offset++] = 0x80; // Flag (0x80 = Archived, required for TI-Python)
             
-            // Find Bulk In/Out endpoints for communication
-            const endpoints = tiDevice.configuration.interfaces[0].alternate.endpoints;
-            endpoints.forEach(ep => {
-                if (ep.direction === 'in' && ep.type === 'bulk') endpointIn = ep.endpointNumber;
-                if (ep.direction === 'out' && ep.type === 'bulk') endpointOut = ep.endpointNumber;
-            });
-
-            if(endpointIn === null || endpointOut === null) {
-                throw new Error("Could not find required bulk endpoints.");
+            // Length again
+            dataSection[offset++] = varDataLen & 0xFF;
+            dataSection[offset++] = (varDataLen >> 8) & 0xFF;
+            
+            // Code length
+            dataSection[offset++] = dataSize & 0xFF;
+            dataSection[offset++] = (dataSize >> 8) & 0xFF;
+            
+            // Code payload
+            dataSection.set(dataBytes, offset);
+            
+            // Checksum
+            let checksum = 0;
+            for(let i = 0; i < dataSection.length; i++) checksum += dataSection[i];
+            
+            // Build Final File Header
+            const fileBytes = new Uint8Array(55 + dataSection.length + 2);
+            offset = 0;
+            
+            const sig = "**TI83F*";
+            for(let i=0; i<8; i++) fileBytes[offset++] = sig.charCodeAt(i);
+            
+            fileBytes[offset++] = 0x1A;
+            fileBytes[offset++] = 0x0A;
+            fileBytes[offset++] = 0x00;
+            
+            const comment = "Generated via WebUSB";
+            for(let i=0; i<42; i++) {
+                fileBytes[offset++] = i < comment.length ? comment.charCodeAt(i) : 0x00;
             }
-            log(`Endpoints configured (In: ${endpointIn}, Out: ${endpointOut}). Ready for I/O.`);
             
-            document.getElementById('statusText').textContent = 'Connected';
-            document.getElementById('statusText').classList.replace('text-red-500', 'text-green-500');
-            document.getElementById('deviceInfo').classList.remove('hidden');
-            document.getElementById('connectBtn').textContent = 'Disconnect';
+            fileBytes[offset++] = dataSection.length & 0xFF;
+            fileBytes[offset++] = (dataSection.length >> 8) & 0xFF;
             
-            // Enable File Manager UI
-            document.getElementById('transferPanel').classList.remove('opacity-50', 'pointer-events-none');
-            document.getElementById('filesPanel').classList.remove('opacity-50', 'pointer-events-none');
+            fileBytes.set(dataSection, offset);
+            offset += dataSection.length;
             
-            log("Successfully claimed interface. Ready for operations.");
+            fileBytes[offset++] = checksum & 0xFF;
+            fileBytes[offset++] = (checksum >> 8) & 0xFF;
             
-            document.getElementById('connectBtn').onclick = disconnectDevice;
-            
-            // Auto-refresh files on connect
-            fetchDeviceFiles();
-            
-        } catch (err) {
-            log(`Connection failed: ${err.name} - ${err.message}`);
-            showMessage("Connection Error", "Ensure your calculator is plugged in and you grant USB permissions.");
+            return { bytes: fileBytes, name: safeName + '.8xv' };
         }
-    });
 
-    async function disconnectDevice() {
-        if (tiDevice) {
-            await tiDevice.close();
-            tiDevice = null;
-            endpointIn = null;
-            endpointOut = null;
-            document.getElementById('statusText').textContent = 'Disconnected';
-            document.getElementById('statusText').classList.replace('text-green-500', 'text-red-500');
-            document.getElementById('deviceInfo').classList.add('hidden');
+        // 2. File UI Handling
+        function handleFile(file) {
+            if (!file.name.endsWith('.py')) return alert("Please upload a .py file.");
             
-            // Disable File Manager UI
-            document.getElementById('transferPanel').classList.add('opacity-50', 'pointer-events-none');
-            document.getElementById('filesPanel').classList.add('opacity-50', 'pointer-events-none');
-            document.getElementById('fileList').innerHTML = '<li class="text-sm text-gray-500 italic p-2 text-center mt-10">Connect calculator to view files.</li>';
-            
-            const connectBtn = document.getElementById('connectBtn');
-            connectBtn.textContent = 'Connect Calculator';
-            connectBtn.onclick = null;
-            connectBtn.addEventListener('click', async () => { location.reload(); });
-            
-            log("Device disconnected.");
-        }
-    }
-
-    // --- Core WebUSB Transfer Functions ---
-    async function sendCommand(dataArray) {
-        if (!tiDevice || endpointOut === null) throw new Error("Device not ready for writing.");
-        const data = new Uint8Array(dataArray);
-        log(`>> Sending ${data.length} bytes via EP ${endpointOut}`);
-        return await tiDevice.transferOut(endpointOut, data);
-    }
-
-    async function receiveResponse(expectedBytes = 64) {
-        if (!tiDevice || endpointIn === null) throw new Error("Device not ready for reading.");
-        log(`<< Waiting to receive data via EP ${endpointIn}...`);
-        const result = await tiDevice.transferIn(endpointIn, expectedBytes);
-        return new Uint8Array(result.data.buffer);
-    }
-
-    // --- File Manager Logic (Boilerplate integration) ---
-    document.getElementById('refreshFilesBtn').addEventListener('click', fetchDeviceFiles);
-
-    async function fetchDeviceFiles() {
-        if (!tiDevice) return;
-        const fileListEl = document.getElementById('fileList');
-        fileListEl.innerHTML = '<li class="text-sm text-gray-500 italic p-2 text-center mt-10">Requesting directory...</li>';
-        log("Initiating directory request protocol...");
-
-        try {
-            // BOILERPLATE: In a real implementation, you would send the TI Directory Request packet here.
-            // Example: await sendCommand([0x73, 0x0A, 0x00, 0x00, ...]);
-            // Example: const response = await receiveResponse(512); 
-            
-            // Simulating network delay and response for UI demonstration
-            setTimeout(() => {
-                // Mock parsed data
-                const mockFiles = [
-                    { name: 'MAIN.8xv', size: 1024, type: 'AppVar' },
-                    { name: 'GAME.8xp', size: 4096, type: 'Program' },
-                    { name: 'MATH.8xp', size: 850, type: 'Program' }
-                ];
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const generated = generateAppVar(e.target.result, file.name);
+                currentWrappedBytes = generated.bytes;
+                currentFileName = generated.name;
                 
-                fileListEl.innerHTML = '';
-                mockFiles.forEach(file => {
-                    const li = document.createElement('li');
-                    li.className = 'flex justify-between items-center p-3 bg-white rounded border border-gray-100 hover:bg-blue-50 transition-colors';
-                    li.innerHTML = `
-                        <div class="flex items-center gap-3">
-                            <svg class="w-5 h-5 text-gray-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 6a1 1 0 011-1h6a1 1 0 110 2H7a1 1 0 01-1-1zm1 3a1 1 0 100 2h6a1 1 0 100-2H7z" clip-rule="evenodd"></path></svg>
-                            <span class="font-medium text-gray-700">${file.name}</span>
-                            <span class="text-xs px-2 py-0.5 bg-gray-100 text-gray-600 rounded">${file.type}</span>
-                        </div>
-                        <span class="text-xs text-gray-500">${(file.size / 1024).toFixed(1)} KB</span>
-                    `;
-                    fileListEl.appendChild(li);
+                UI.calcFilename.textContent = currentFileName;
+                UI.calcFilesize.textContent = `${currentWrappedBytes.length} bytes`;
+                UI.convertedUI.classList.remove('hidden');
+                
+                if (activeCalculator) {
+                    UI.btnSend.disabled = false;
+                    UI.btnSend.classList.remove('btn-disabled');
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        UI.dropZone.addEventListener('dragover', (e) => { e.preventDefault(); UI.dropZone.classList.add('dragover'); });
+        UI.dropZone.addEventListener('dragleave', () => UI.dropZone.classList.remove('dragover'));
+        UI.dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            UI.dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+        });
+        UI.dropZone.addEventListener('click', () => UI.fileInput.click());
+        UI.fileInput.addEventListener('change', (e) => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+        UI.btnDownload.addEventListener('click', () => {
+            if (!currentWrappedBytes) return;
+            const blob = new Blob([currentWrappedBytes], { type: "application/octet-stream" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = currentFileName;
+            a.click();
+        });
+
+        // 3. True WebUSB Hardware Connection via ticalc-usb
+        async function updateCalcConnection(calc) {
+            activeCalculator = calc;
+            if (calc) {
+                UI.statusIndicator.classList.replace('bg-red-500', 'bg-emerald-500');
+                UI.statusText.textContent = "Connected";
+                UI.statusText.classList.add('text-emerald-400');
+                
+                UI.deviceOverlay.classList.add('hidden');
+                UI.deviceContent.classList.remove('hidden');
+                UI.deviceName.textContent = calc.name || "TI-84 Plus CE";
+                UI.btnConnect.innerHTML = '<i class="fas fa-times"></i> Disconnect';
+                
+                logToUI(`Successfully connected to ${calc.name}`);
+                
+                if (currentWrappedBytes) {
+                    UI.btnSend.disabled = false;
+                    UI.btnSend.classList.remove('btn-disabled');
+                }
+            } else {
+                UI.statusIndicator.classList.replace('bg-emerald-500', 'bg-red-500');
+                UI.statusText.textContent = "Disconnected";
+                UI.statusText.classList.remove('text-emerald-400');
+                
+                UI.deviceOverlay.classList.remove('hidden');
+                UI.deviceContent.classList.add('hidden');
+                UI.btnConnect.innerHTML = '<i class="fab fa-usb"></i> Connect Calculator';
+                
+                UI.btnSend.disabled = true;
+                UI.btnSend.classList.add('btn-disabled');
+                logToUI("Device physically disconnected from USB port.", true);
+            }
+        }
+
+        UI.btnConnect.addEventListener('click', async () => {
+            if (activeCalculator) {
+                logToUI("Please unplug the calculator to disconnect.", true);
+                return;
+            }
+
+            try {
+                logToUI("Initializing WebUSB hardware driver...");
+                await ticalc.init({ supportLevel: 'beta' });
+                
+                ticalc.addEventListener('connect', async (calc) => {
+                    await updateCalcConnection(calc);
+                    if (await calc.isReady()) {
+                        logToUI("Calculater handshakes complete. Ready for I/O.");
+                    }
                 });
-                log("Directory retrieved and parsed successfully.");
-            }, 1000);
 
-        } catch (err) {
-            log(`Failed to fetch files: ${err.message}`);
-            fileListEl.innerHTML = '<li class="text-sm text-red-500 p-2 text-center mt-10">Error fetching directory.</li>';
-        }
-    }
+                ticalc.addEventListener('disconnect', () => {
+                    updateCalcConnection(null);
+                });
 
-    document.getElementById('sendBtn').addEventListener('click', async () => {
-        const fileInput = document.getElementById('sendFileInput');
-        if (!fileInput.files.length) {
-            showMessage("No file", "Please select an .8xv file to send.");
-            return;
-        }
+                // Prompts standard browser dialog asking for 0x0451 endpoints
+                await ticalc.choose();
+            } catch (err) {
+                console.error(err);
+                logToUI(`Connection Error: ${err.message}`, true);
+            }
+        });
 
-        const file = fileInput.files[0];
-        const reader = new FileReader();
-
-        reader.onload = async function(e) {
-            const arrayBuffer = e.target.result;
-            const uint8Array = new Uint8Array(arrayBuffer);
-            
-            document.getElementById('transferProgress').classList.remove('hidden');
-            const progressBar = document.getElementById('progressBar');
-            const progressText = document.getElementById('progressText');
+        // 4. File Send execution over raw protocol
+        UI.btnSend.addEventListener('click', async () => {
+            if (!activeCalculator || !currentWrappedBytes) return;
             
             try {
-                log(`Starting transfer of ${file.name} (${uint8Array.length} bytes)...`);
+                UI.btnSend.disabled = true;
+                UI.btnSend.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+                logToUI(`Starting bulk transfer of ${currentFileName}...`);
                 
-                // BOILERPLATE: In a real implementation, you chunk the payload into max packet sizes
-                // and wait for ACK (Acknowledge) packets from the calculator before sending the next.
-                
-                let sent = 0;
-                const chunkSize = 256; // Standard bulk packet size or TI protocol max
-                
-                while (sent < uint8Array.length) {
-                    const chunk = uint8Array.slice(sent, sent + chunkSize);
-                    
-                    // await sendCommand(chunk);
-                    // const ack = await receiveResponse(4); // Wait for ACK
-                    
-                    // Simulating the transfer progress delay
-                    await new Promise(r => setTimeout(r, 50)); 
-                    
-                    sent += chunk.length;
-                    const percent = Math.round((sent / uint8Array.length) * 100);
-                    progressBar.style.width = `${percent}%`;
-                    progressText.textContent = `Transferring... ${percent}%`;
+                const file = tifiles.parseFile(currentWrappedBytes);
+                if (!tifiles.isValid(file)) {
+                    throw new Error("Local .8xv generator produced invalid byte structure.");
                 }
                 
-                log(`Successfully transferred ${file.name} to device.`);
-                progressText.textContent = 'Transfer Complete!';
-                progressBar.classList.replace('bg-green-600', 'bg-blue-500');
+                // Uses proprietary TI protocol packets to stream the data to the CE
+                await activeCalculator.sendFile(file);
                 
-                setTimeout(() => {
-                    document.getElementById('transferProgress').classList.add('hidden');
-                    progressBar.style.width = '0%';
-                    progressBar.classList.replace('bg-blue-500', 'bg-green-600');
-                    fetchDeviceFiles(); // Refresh list after upload
-                }, 2000);
-                
-            } catch (err) {
-                log(`Transfer error: ${err.message}`);
-                progressText.textContent = 'Transfer Failed';
-                progressBar.classList.replace('bg-green-600', 'bg-red-500');
+                logToUI(`Success! ${currentFileName} written to device memory.`);
+                alert(`${currentFileName} has been successfully sent to the calculator!`);
+            } catch(err) {
+                console.error(err);
+                logToUI(`Hardware Transfer Error: ${err.message}`, true);
+                alert(`Failed to send file: ${err.message}`);
+            } finally {
+                UI.btnSend.disabled = false;
+                UI.btnSend.innerHTML = '<i class="fas fa-paper-plane"></i> Send to Calculator';
             }
-        };
+        });
 
-        reader.readAsArrayBuffer(file);
-    });
-
-    // --- .py to .8xv File Conversion Logic ---
-    // A simplified AppVar generator based on TI-8x file specifications
-    document.getElementById('convertBtn').addEventListener('click', () => {
-        const fileInput = document.getElementById('pyFileInput');
-        if (!fileInput.files.length) {
-            showMessage("No file", "Please select a .py file to convert.");
-            return;
-        }
-
-        const file = fileInput.files[0];
-        const reader = new FileReader();
-
-        reader.onload = function(e) {
-            const pyContent = e.target.result;
-            const originalName = file.name.split('.')[0].substring(0, 8).toUpperCase();
-            
-            try {
-                const appVarData = createTIAppVar(originalName, pyContent);
-                downloadBlob(appVarData, `${originalName}.8xv`);
-                log(`Successfully converted ${file.name} to ${originalName}.8xv`);
-            } catch (err) {
-                log(`Conversion error: ${err.message}`);
-                showMessage("Conversion Error", "Failed to generate .8xv file.");
-            }
-        };
-
-        reader.readAsText(file);
-    });
-
-    function createTIAppVar(name, content) {
-        // 1. Prepare string payload (Python code)
-        const encoder = new TextEncoder();
-        const codeBytes = encoder.encode(content);
-        const dataLen = codeBytes.length;
-        
-        // Size of the variable data section (AppVar specific structure size)
-        // 2 size bytes + code bytes
-        const varDataLen = dataLen + 2; 
-        
-        // Size of the entire variable entry (header + varData)
-        // 11 bytes for var header + varDataLen
-        const entryLen = 13 + dataLen + 2;
-
-        // Create buffer
-        // Header (73 bytes) + Entry length + Checksum (2 bytes)
-        const totalSize = 73 + entryLen + 2;
-        const buf = new Uint8Array(totalSize);
-        let offset = 0;
-
-        // --- File Header (73 bytes) ---
-        // Signature: "**TI83F*" + 0x1A, 0x0A, 0x00
-        const sig = [0x2A, 0x2A, 0x54, 0x49, 0x38, 0x33, 0x46, 0x2A, 0x1A, 0x0A, 0x00];
-        buf.set(sig, offset); offset += 11;
-
-        // Comment (42 bytes, padded with spaces)
-        const comment = "Created by Web USB CE Manager             ";
-        buf.set(encoder.encode(comment.substring(0, 42)), offset); offset += 42;
-
-        // Data section length (2 bytes, little endian)
-        buf[offset++] = entryLen & 0xFF;
-        buf[offset++] = (entryLen >> 8) & 0xFF;
-
-        const dataSectionStart = offset;
-
-        // --- Variable Entry Header ---
-        // Magic byte (0x0D usually for variables)
-        buf[offset++] = 0x0D;
-        buf[offset++] = 0x00;
-
-        // Length of variable data (2 bytes)
-        buf[offset++] = varDataLen & 0xFF;
-        buf[offset++] = (varDataLen >> 8) & 0xFF;
-
-        // Type ID: 0x15 for AppVar
-        buf[offset++] = 0x15;
-
-        // Name (8 bytes, padded with zeros)
-        for (let i = 0; i < 8; i++) {
-            buf[offset++] = i < name.length ? name.charCodeAt(i) : 0x00;
-        }
-
-        // Version (0x00) and Flag (0x80 for archived)
-        buf[offset++] = 0x00;
-        buf[offset++] = 0x80;
-
-        // Length of variable data (again)
-        buf[offset++] = varDataLen & 0xFF;
-        buf[offset++] = (varDataLen >> 8) & 0xFF;
-
-        // --- Variable Data ---
-        // Python appvars usually have 2 bytes representing the length of the string, then the string
-        buf[offset++] = dataLen & 0xFF;
-        buf[offset++] = (dataLen >> 8) & 0xFF;
-        
-        // Actual code payload
-        buf.set(codeBytes, offset); offset += dataLen;
-
-        // --- Checksum ---
-        // Sum of all bytes in the data section (lower 16 bits)
-        let checksum = 0;
-        for (let i = dataSectionStart; i < offset; i++) {
-            checksum += buf[i];
-        }
-        
-        buf[offset++] = checksum & 0xFF;
-        buf[offset++] = (checksum >> 8) & 0xFF;
-
-        return buf;
-    }
-
-    function downloadBlob(uint8Array, filename) {
-        const blob = new Blob([uint8Array], { type: 'application/octet-stream' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    }
-</script>
+    </script>
 </body>
 </html>
