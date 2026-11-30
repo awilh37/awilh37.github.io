@@ -401,39 +401,30 @@
         
         try {
             logToUI("Prompting for USB permission. Look for a browser popup...", "info");
-            
-            // Debug mode to see if Chromebook is hiding the device behind a different ID
-            if (e.shiftKey) {
-                logToUI("[DEBUG MODE] Shift-click detected. Checking paired devices...", "warn");
-                
-                // Check what the browser already has access to
-                const paired = await navigator.usb.getDevices();
-                logToUI(`Found ${paired.length} previously paired WebUSB devices.`, "system");
-                paired.forEach(d => logToUI(`- ${d.productName || 'Unknown Device'} (VID: 0x${d.vendorId.toString(16)}, PID: 0x${d.productId.toString(16)})`, "info"));
-                
-                logToUI("Requesting fresh permission prompt for TI devices...", "info");
-                
-                // Fixed: Explicitly passing the TI Vendor ID filter to satisfy Chrome's strict requirements
-                const device = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x0451 }] });
-                logToUI(`Raw Device Found: ${device.productName} (VID: 0x${device.vendorId.toString(16)}, PID: 0x${device.productId.toString(16)})`, "system");
-                logToUI("Note: Debug mode doesn't connect the manager, it just tests browser visibility. Reload to try normal connection.", "info");
-                return;
-            }
-
             logToUI("If your device doesn't show up: 1. Turn it ON. 2. Ensure it's a DATA cable.", "warn");
-            logToUI("CHROMEBOOK USERS: If prompted to connect to Android/Linux, say NO. (Hold SHIFT and click Connect to run a debug visibility test).", "system");
             
-            if (typeof ticalc.choose === 'function') {
-                await ticalc.choose();
-            } else {
-                // Fallback to native WebUSB request if the library changed its API
-                const device = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x0451 }] });
-                logToUI(`Selected device: ${device.productName}. Awaiting library connection...`, "success");
-            }
+            // Bypass the library's strict filters and use native WebUSB (which we know works for PID 0xe008)
+            const device = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x0451 }] });
+            logToUI(`Permission granted for: ${device.productName || 'TI-84 Plus CE'} (PID: 0x${device.productId.toString(16)})`, "success");
+            
+            // Give the library a second to auto-bind. If it doesn't, prompt a physical reconnect.
+            setTimeout(async () => {
+                if (!activeCalculator) {
+                    // Try to kickstart the library now that we have permission
+                    if (typeof ticalc.init === 'function') {
+                        try { await ticalc.init(); } catch (err) {}
+                    }
+                    
+                    if (!activeCalculator) {
+                        logToUI("Permission saved! To finalize the connection, please UNPLUG the calculator and PLUG IT BACK IN.", "system");
+                        logToUI("The app will automatically detect it when it physically reconnects.", "system");
+                    }
+                }
+            }, 1000);
+            
         } catch (err) {
             logToUI(`Connection aborted or failed: ${err.message}`, "error");
             logToUI("CHROMEBOOK FIX: Go to Settings -> Search 'USB' -> 'Manage USB devices'. Ensure the calculator is toggled OFF for Android/Linux. Then RESTART your Chromebook.", "system");
-            logToUI("WINDOWS FIX: The official TI driver may be blocking WebUSB. Use 'Zadig' to switch the calculator's driver to WinUSB.", "system");
         }
     });
 
