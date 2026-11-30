@@ -366,7 +366,10 @@
         }
 
         try {
-            await ticalc.init();
+            // Remove the direct call to init() as it may not exist in this version
+            if (typeof ticalc.init === 'function') {
+                await ticalc.init();
+            }
             
             ticalc.addEventListener('connect', (calc) => {
                 updateConnectionState(calc);
@@ -397,10 +400,19 @@
         }
         
         try {
-            logToUI("Prompting for USB permission...", "info");
-            await ticalc.choose();
+            logToUI("Prompting for USB permission. Look for a browser popup...", "info");
+            logToUI("If your device doesn't show up: 1. Turn it ON. 2. Ensure it's a DATA cable (not charge-only). 3. Close TI Connect CE if open.", "warn");
+            
+            if (typeof ticalc.choose === 'function') {
+                await ticalc.choose();
+            } else {
+                // Fallback to native WebUSB request if the library changed its API
+                const device = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x0451 }] });
+                logToUI(`Selected device: ${device.productName}. Awaiting library connection...`, "success");
+            }
         } catch (err) {
             logToUI(`Connection aborted or failed: ${err.message}`, "error");
+            logToUI("WINDOWS USERS: If the device list was empty, the official TI driver may be blocking WebUSB. You can use 'Zadig' to switch the calculator's driver to WinUSB.", "system");
         }
     });
 
