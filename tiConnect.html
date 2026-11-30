@@ -404,8 +404,17 @@
             
             // Debug mode to see if Chromebook is hiding the device behind a different ID
             if (e.shiftKey) {
-                logToUI("[DEBUG MODE] Shift-click detected. Requesting ALL USB devices...", "warn");
-                const device = await navigator.usb.requestDevice({ acceptAllDevices: true });
+                logToUI("[DEBUG MODE] Shift-click detected. Checking paired devices...", "warn");
+                
+                // Check what the browser already has access to
+                const paired = await navigator.usb.getDevices();
+                logToUI(`Found ${paired.length} previously paired WebUSB devices.`, "system");
+                paired.forEach(d => logToUI(`- ${d.productName || 'Unknown Device'} (VID: 0x${d.vendorId.toString(16)}, PID: 0x${d.productId.toString(16)})`, "info"));
+                
+                logToUI("Requesting fresh permission prompt for TI devices...", "info");
+                
+                // Fixed: Explicitly passing the TI Vendor ID filter to satisfy Chrome's strict requirements
+                const device = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x0451 }] });
                 logToUI(`Raw Device Found: ${device.productName} (VID: 0x${device.vendorId.toString(16)}, PID: 0x${device.productId.toString(16)})`, "system");
                 logToUI("Note: Debug mode doesn't connect the manager, it just tests browser visibility. Reload to try normal connection.", "info");
                 return;
