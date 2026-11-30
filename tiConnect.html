@@ -27,6 +27,17 @@
 <body class="min-h-screen p-4 sm:p-8 flex flex-col items-center">
 
 <div class="w-full max-w-6xl space-y-6">
+    <!-- USB Warning Banner -->
+    <div id="usbWarning" class="hidden bg-red-900/90 border border-red-500 text-red-100 p-4 rounded-2xl shadow-lg shadow-red-900/20">
+        <div class="flex items-start gap-3">
+            <svg class="w-6 h-6 text-red-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            <div>
+                <h3 class="font-bold text-lg">USB Permission Blocked</h3>
+                <p class="text-sm mt-1 text-red-200">The current environment restricts WebUSB access. <b>To connect your calculator, please save this file and open it directly in your browser, or open this preview in a new tab.</b></p>
+            </div>
+        </div>
+    </div>
+
     <!-- Header & Connection -->
     <div class="glass-panel p-6 rounded-2xl flex flex-col sm:flex-row justify-between items-center gap-4">
         <div>
@@ -109,7 +120,8 @@
 </div>
 
 <script type="module">
-    import { ticalc, tifiles } from 'https://esm.sh/ticalc-usb@1.0.4';
+    import ticalcUsb from 'https://esm.sh/ticalc-usb@1.0.4';
+    const { ticalc, tifiles } = ticalcUsb;
 
     // --- On-Screen Logger ---
     const logArea = document.getElementById('logArea');
@@ -135,6 +147,15 @@
     const originalError = console.error;
     const originalWarn = console.warn;
     
+    // Catch global unhandled promise rejections (like ticalc internal errors)
+    window.addEventListener('unhandledrejection', (event) => {
+        if (event.reason && (event.reason.name === 'SecurityError' || (event.reason.message && event.reason.message.includes('permissions policy')))) {
+            document.getElementById('usbWarning').classList.remove('hidden');
+            logToUI("USB access blocked by permissions policy. Please open in a new tab.", "error");
+            event.preventDefault(); 
+        }
+    });
+
     console.log = (...args) => { 
         originalLog(...args); 
         logToUI(args.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(' '), 'info'); 
@@ -338,6 +359,12 @@
 
     // Initialize ticalc library listeners
     async function setupTicalc() {
+        if (!navigator.usb) {
+            document.getElementById('usbWarning').classList.remove('hidden');
+            logToUI("WebUSB API is not supported or is blocked in this browser context.", "error");
+            return;
+        }
+
         try {
             await ticalc.init();
             
@@ -351,7 +378,12 @@
             
             logToUI("ticalc-usb library initialized successfully.", "system");
         } catch (err) {
-            logToUI(`Failed to initialize USB drivers: ${err.message}`, "error");
+            if (err.name === 'SecurityError' || err.message.includes('permissions policy')) {
+                document.getElementById('usbWarning').classList.remove('hidden');
+                logToUI("USB access is blocked by the current environment's permissions policy. Please open this page in a new tab.", "error");
+            } else {
+                logToUI(`Failed to initialize USB drivers: ${err.message}`, "error");
+            }
         }
     }
 
