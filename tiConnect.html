@@ -437,6 +437,14 @@
             if (tiDevs.length > 0) {
                 logToUI(`Found ${tiDevs.length} previously paired device(s). Auto-connecting...`, "info");
                 tiDevs.forEach(forceLibraryConnection);
+                
+                // Failsafe on load
+                setTimeout(async () => {
+                    if (!activeCalculator) {
+                        if (typeof ticalc.init === 'function') await ticalc.init({ supportLevel: 'beta' });
+                        else if (typeof ticalcUsb.init === 'function') await ticalcUsb.init({ supportLevel: 'beta' });
+                    }
+                }, 1000);
             }
         }
     }, 1500);
@@ -456,6 +464,15 @@
             
             logToUI("Directly passing device to library (no replug needed)...", "system");
             forceLibraryConnection(device);
+            
+            // Failsafe: Re-init the library to force a scan of permitted devices if event bridge misses
+            setTimeout(async () => {
+                if (!activeCalculator) {
+                    logToUI("Failsafe: Forcing library to rescan...", "system");
+                    if (typeof ticalc.init === 'function') await ticalc.init({ supportLevel: 'beta' });
+                    else if (typeof ticalcUsb.init === 'function') await ticalcUsb.init({ supportLevel: 'beta' });
+                }
+            }, 1000);
             
         } catch (err) {
             logToUI(`Connection aborted or failed: ${err.message}`, "error");
