@@ -1,0 +1,1521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TI-84 Plus CE File Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.72);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+        .log-box, .code-box { font-family: 'JetBrains Mono', 'Courier New', monospace; }
+        .file-drop.dragover { border-color: #3b82f6; background: rgba(59, 130, 246, 0.12); }
+        
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8 flex flex-col items-center">
+
+<div class="w-full max-w-6xl space-y-6">
+    <!-- USB Warning Banner -->
+    <div id="usbWarning" class="hidden bg-red-900/90 border border-red-500 text-red-100 p-4 rounded-2xl shadow-lg shadow-red-900/20">
+        <div class="flex items-start gap-3">
+            <svg class="w-6 h-6 text-red-400 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            <div>
+                <h3 class="font-bold text-lg">USB Permission Blocked</h3>
+                <p class="text-sm mt-1 text-red-200">The current environment restricts WebUSB access. <b>To connect your calculator, please save this file and open it directly in your browser, or open this preview in a new tab.</b></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header & Connection -->
+    <div class="glass-panel p-6 rounded-2xl flex flex-col sm:flex-row justify-between items-center gap-4">
+        <div>
+            <h1 class="text-2xl font-bold flex items-center gap-3">
+                <svg class="w-7 h-7 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"></path></svg>
+                TI-84 CE Web Manager
+            </h1>
+            <p class="text-slate-400 text-sm mt-1">Two-Way WebUSB File Manager • .py ↔ .8xv Wrapper &amp; Unpacker</p>
+        </div>
+        
+        <div class="flex items-center gap-4">
+            <div class="text-right hidden sm:block">
+                <p class="text-xs text-slate-400 uppercase tracking-wider font-semibold">Status</p>
+                <p id="statusText" class="font-medium text-red-400">Disconnected</p>
+            </div>
+            <button id="connectBtn" class="bg-blue-600 hover:bg-blue-500 text-white font-medium py-2.5 px-6 rounded-xl transition-colors shadow-lg shadow-blue-900/50">
+                Connect Calculator
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Two-Column Workspace -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- LEFT COLUMN: .py <-> .8xv Converter & Unpacker -->
+        <div class="space-y-6 flex flex-col">
+            <!-- Panel 1: Dropzone & Wrapper / Unpacker -->
+            <div class="glass-panel p-6 rounded-2xl flex flex-col">
+                <div class="flex items-center justify-between border-b border-slate-700 pb-3 mb-4">
+                    <h2 class="text-lg font-semibold">1. Wrap (.py → .8xv) or Unpack (.8xv → .py)</h2>
+                    <span class="text-xs text-slate-400 bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">Local &amp; USB</span>
+                </div>
+                
+                <div id="dropZone" class="file-drop border-2 border-dashed border-slate-600 rounded-xl p-6 flex flex-col items-center justify-center text-center cursor-pointer hover:border-blue-500 transition-colors mb-4">
+                    <svg class="w-10 h-10 text-slate-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                    <h3 class="font-semibold text-base text-slate-200">Drop a <span class="text-yellow-300">.py</span> or <span class="text-blue-400">.8xv</span> file here</h3>
+                    <p class="text-slate-400 text-xs mt-1">Drop <b>.py</b> to wrap for TI-Python • Drop <b>.8xv</b> to unpack back into Python</p>
+                    <input type="file" id="pyFileInput" accept=".py,.8xv,.8xp" class="hidden">
+                </div>
+
+                <!-- Wrapped .8xv Ready Box -->
+                <div id="convertedUI" class="hidden bg-slate-800/90 rounded-xl p-4 border border-slate-700 space-y-3">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <p id="calcFilename" class="font-bold font-mono text-blue-400">APP.8xv</p>
+                                <span id="fileTypeBadge" class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-yellow-500/20 text-yellow-300 border border-yellow-500/30">TI-Python (PYCD)</span>
+                            </div>
+                            <p id="calcFilesize" class="text-xs text-slate-400 mt-0.5">0 bytes • Target: RAM</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button id="downloadBtn" class="text-xs bg-slate-700 hover:bg-slate-600 text-white py-2 px-3 rounded-lg transition-colors flex items-center gap-1.5 font-medium">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                Save .8xv
+                            </button>
+                            <button id="sendBtn" disabled class="text-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2 px-4 rounded-lg transition-all shadow-md shadow-emerald-900/40 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+                                Send to TI
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel 2: Unpacked .py Viewer & Export -->
+            <div id="unpackedPanel" class="glass-panel p-6 rounded-2xl flex flex-col flex-grow">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-3 mb-3">
+                    <div>
+                        <h2 class="text-lg font-semibold flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span>
+                            Unpacked Python (.py)
+                        </h2>
+                        <p id="unpackedSubtitle" class="text-xs text-slate-400 mt-0.5">Pull a file from your calculator or drop an .8xv file to inspect &amp; save .py</p>
+                    </div>
+                    <div id="unpackedActions" class="hidden flex items-center gap-2">
+                        <button id="copyPyBtn" class="text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 py-1.5 px-3 rounded-lg transition-colors font-medium">
+                            Copy Code
+                        </button>
+                        <button id="downloadPyBtn" class="text-xs bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-semibold py-1.5 px-3.5 rounded-lg transition-colors flex items-center gap-1.5 shadow-md shadow-yellow-900/30">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            Download <span id="downloadPyName" class="font-mono">script.py</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="unpackedEmpty" class="flex-grow flex flex-col items-center justify-center text-center p-6 bg-slate-800/40 rounded-xl border border-slate-700/50 text-slate-400 text-sm min-h-[150px]">
+                    <p>No unpacked Python script yet.</p>
+                    <p class="text-xs text-slate-500 mt-1">Select any AppVar from your calculator on the right, or transmit via <span class="font-mono text-slate-300">[2nd] [LINK]</span>.</p>
+                </div>
+
+                <pre id="unpackedCodeBox" class="hidden code-box text-xs text-emerald-300 bg-[#0a0f1c] p-4 rounded-xl border border-slate-800 overflow-x-auto overflow-y-auto max-h-64 leading-relaxed"></pre>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Calculator Files & Link Receiver -->
+        <div class="glass-panel p-6 rounded-2xl flex flex-col transition-opacity duration-300 opacity-50 pointer-events-none" id="transferPanel">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-3 mb-4">
+                <div>
+                    <h2 class="text-lg font-semibold">2. Files on Calculator (TI → PC)</h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Browse device memory or receive via calculator Link menu</p>
+                </div>
+                <span id="targetDeviceName" class="text-xs font-medium text-emerald-400 bg-emerald-950/60 border border-emerald-700/50 px-2.5 py-1 rounded-lg">Not Connected</span>
+            </div>
+
+            <!-- Action Buttons: Refresh Directory OR Listen for [2nd][LINK] -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                <button id="refreshFilesBtn" class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold py-2.5 px-4 rounded-xl transition-all shadow-lg shadow-blue-900/40 flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    List Calculator Files
+                </button>
+
+                <button id="linkListenBtn" class="bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold py-2.5 px-4 rounded-xl transition-all shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
+                    <span id="linkListenText">Receive via [2nd] [LINK]</span>
+                </button>
+            </div>
+
+            <!-- Link Listen Active Banner -->
+            <div id="linkListenBanner" class="hidden mb-4 bg-purple-950/70 border border-purple-500/60 rounded-xl p-3.5 text-xs text-purple-100 flex items-start gap-3">
+                <span class="w-3 h-3 mt-0.5 rounded-full bg-purple-400 animate-ping flex-shrink-0"></span>
+                <div>
+                    <p class="font-semibold text-purple-200">Listening for Calculator Link Transmission...</p>
+                    <p class="text-purple-300/90 mt-1">Click this button <b>first</b>, then on your TI-84 Plus CE press <span class="font-mono bg-purple-900/80 px-1.5 py-0.5 rounded">[2nd]</span> <span class="font-mono bg-purple-900/80 px-1.5 py-0.5 rounded">[X,T,θ,n] (LINK)</span>, select your AppVar/Program, and press <span class="font-mono bg-purple-900/80 px-1.5 py-0.5 rounded">TRANSMIT</span>.</p>
+                </div>
+            </div>
+
+            <!-- Filter Bar -->
+            <div class="flex items-center gap-2 mb-3">
+                <input type="text" id="fileFilterInput" placeholder="Filter calculator files by name or type..." class="w-full bg-slate-900/80 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500">
+                <select id="typeFilterSelect" class="bg-slate-900/80 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-blue-500">
+                    <option value="all">All Types</option>
+                    <option value="appvar">AppVars (.8xv)</option>
+                    <option value="program">Programs (.8xp)</option>
+                </select>
+            </div>
+            <p class="text-xs text-slate-500 mb-3">All Types includes images and other calculator variables. Download saves the original TI file; Unpack .py is for Python AppVars.</p>
+
+            <!-- Calculator File List -->
+            <div class="flex-grow bg-slate-900/60 rounded-xl border border-slate-700/70 overflow-hidden flex flex-col min-h-[260px] max-h-[380px]">
+                <div class="bg-slate-800/80 px-4 py-2.5 border-b border-slate-700 flex justify-between items-center text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    <span>Variable Name &amp; Type</span>
+                    <span>Action</span>
+                </div>
+                <div id="calcFileList" class="divide-y divide-slate-800/80 overflow-y-auto flex-grow">
+                    <div class="p-8 text-center text-slate-500 text-sm">
+                        Click <b class="text-slate-300">List Calculator Files</b> above to scan your TI-84 Plus CE, or use <b class="text-slate-300">Receive via [2nd] [LINK]</b>.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- On-Screen Console / Logs -->
+    <div class="glass-panel rounded-2xl overflow-hidden flex flex-col h-56 shadow-2xl">
+        <div class="bg-slate-900 px-4 py-3 border-b border-slate-800 flex justify-between items-center">
+            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                Terminal Log
+            </span>
+            <button id="clearLogBtn" class="text-xs text-slate-500 hover:text-slate-300 transition-colors">Clear Output</button>
+        </div>
+        <div id="logArea" class="p-4 flex-grow overflow-y-auto log-box text-sm bg-[#0a0f1c] whitespace-pre-wrap leading-relaxed"></div>
+    </div>
+</div>
+
+<!-- Synchronous WebUSB filter helper: runs before module imports so ticalc-usb always sees 0x0451 devices -->
+<script>
+    if (navigator.usb) {
+        const origRequestDevice = navigator.usb.requestDevice.bind(navigator.usb);
+        navigator.usb.requestDevice = async () => {
+            // Widen filter to all Texas Instruments devices (0x0451) while keeping productName intact
+            return await origRequestDevice({ filters: [{ vendorId: 0x0451 }] });
+        };
+    }
+</script>
+
+<script type="module">
+    import * as ticalcModule from 'https://esm.sh/ticalc-usb';
+    const { ticalc, tifiles } = ticalcModule.default || ticalcModule;
+
+    // --- On-Screen Logger ---
+    const logArea = document.getElementById('logArea');
+    
+    function logToUI(msg, type = 'info') {
+        const time = new Date().toLocaleTimeString([], { hour12: false });
+        let colorClass = 'text-slate-300';
+        if (type === 'error') colorClass = 'text-red-400';
+        if (type === 'success') colorClass = 'text-emerald-400';
+        if (type === 'warn') colorClass = 'text-yellow-400';
+        if (type === 'system') colorClass = 'text-blue-400 font-semibold';
+
+        const line = document.createElement('div');
+        line.innerHTML = `<span class="text-slate-600 select-none">[${time}]</span> <span class="${colorClass}">${msg}</span>`;
+        logArea.appendChild(line);
+        logArea.scrollTop = logArea.scrollHeight;
+    }
+
+    document.getElementById('clearLogBtn').addEventListener('click', () => { logArea.innerHTML = ''; });
+
+    // Intercept native console
+    const originalLog = console.log;
+    const originalError = console.error;
+    const originalWarn = console.warn;
+    
+    window.addEventListener('unhandledrejection', (event) => {
+        if (event.reason && (event.reason.name === 'SecurityError' || (event.reason.message && event.reason.message.includes('permissions policy')))) {
+            document.getElementById('usbWarning').classList.remove('hidden');
+            logToUI("USB access blocked by permissions policy. Please open in a new tab.", "error");
+            event.preventDefault(); 
+        } else if (event.reason) {
+            logToUI(`USB Background Error: ${event.reason.message || event.reason}`, "error");
+        }
+    });
+
+    console.log = (...args) => { 
+        originalLog(...args); 
+        logToUI(args.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(' '), 'info'); 
+    };
+    console.error = (...args) => { 
+        originalError(...args); 
+        logToUI(args.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(' '), 'error'); 
+    };
+    console.warn = (...args) => { 
+        originalWarn(...args); 
+        logToUI(args.map(a => typeof a === 'object' ? JSON.stringify(a) : a).join(' '), 'warn'); 
+    };
+
+    logToUI("Application initialized. Ready for hardware connection.", "system");
+
+    // --- State Variables ---
+    let activeCalculator = null;
+    let currentWrappedBytes = null;
+    let currentFileName = "";
+    let currentUnpackedPyText = "";
+    let currentUnpackedPyName = "script.py";
+    let calculatorFiles = [];
+    let usbBusy = false;
+    let isListeningLink = false;
+
+    // --- DOM Elements ---
+    const UI = {
+        btnConnect: document.getElementById('connectBtn'),
+        statusText: document.getElementById('statusText'),
+        transferPanel: document.getElementById('transferPanel'),
+        targetDeviceName: document.getElementById('targetDeviceName'),
+        dropZone: document.getElementById('dropZone'),
+        fileInput: document.getElementById('pyFileInput'),
+        convertedUI: document.getElementById('convertedUI'),
+        calcFilename: document.getElementById('calcFilename'),
+        fileTypeBadge: document.getElementById('fileTypeBadge'),
+        calcFilesize: document.getElementById('calcFilesize'),
+        downloadBtn: document.getElementById('downloadBtn'),
+        sendBtn: document.getElementById('sendBtn'),
+        refreshFilesBtn: document.getElementById('refreshFilesBtn'),
+        linkListenBtn: document.getElementById('linkListenBtn'),
+        linkListenText: document.getElementById('linkListenText'),
+        linkListenBanner: document.getElementById('linkListenBanner'),
+        fileFilterInput: document.getElementById('fileFilterInput'),
+        typeFilterSelect: document.getElementById('typeFilterSelect'),
+        calcFileList: document.getElementById('calcFileList'),
+        unpackedSubtitle: document.getElementById('unpackedSubtitle'),
+        unpackedActions: document.getElementById('unpackedActions'),
+        copyPyBtn: document.getElementById('copyPyBtn'),
+        downloadPyBtn: document.getElementById('downloadPyBtn'),
+        downloadPyName: document.getElementById('downloadPyName'),
+        unpackedEmpty: document.getElementById('unpackedEmpty'),
+        unpackedCodeBox: document.getElementById('unpackedCodeBox')
+    };
+
+    // =========================================================================
+    // 1. TI-83+/84+ CE FILE PACKER & UNPACKER (.py <-> .8xv)
+    // =========================================================================
+
+    const TI_VAR_TYPES = {
+        0x00: { label: 'Real', ext: '.8xn', badge: 'bg-slate-700 text-slate-300' },
+        0x01: { label: 'List', ext: '.8xl', badge: 'bg-cyan-500/20 text-cyan-300' },
+        0x02: { label: 'Matrix', ext: '.8xm', badge: 'bg-indigo-500/20 text-indigo-300' },
+        0x03: { label: 'Equation', ext: '.8xy', badge: 'bg-slate-700 text-slate-300' },
+        0x04: { label: 'String', ext: '.8xs', badge: 'bg-teal-500/20 text-teal-300' },
+        0x05: { label: 'Program', ext: '.8xp', badge: 'bg-purple-500/20 text-purple-300' },
+        0x06: { label: 'Protected Prgm', ext: '.8xp', badge: 'bg-purple-500/20 text-purple-300' },
+        0x07: { label: 'Picture', ext: '.8ci', badge: 'bg-pink-500/20 text-pink-300' },
+        0x08: { label: 'Graph DB', ext: '.8xd', badge: 'bg-slate-700 text-slate-300' },
+        0x24: { label: 'App', ext: '.8xa', badge: 'bg-slate-700 text-slate-300' },
+        0x0C: { label: 'Complex', ext: '.8xc', badge: 'bg-slate-700 text-slate-300' },
+        0x0D: { label: 'Complex List', ext: '.8xl', badge: 'bg-cyan-500/20 text-cyan-300' },
+        0x15: { label: 'AppVar / Python', ext: '.8xv', badge: 'bg-blue-500/20 text-blue-300' },
+        0x17: { label: 'Group', ext: '.8xg', badge: 'bg-amber-500/20 text-amber-300' },
+        0x1A: { label: 'CE Image', ext: '.8ca', badge: 'bg-pink-500/20 text-pink-300' },
+        0x1B: { label: 'CE Pic', ext: '.8ci', badge: 'bg-pink-500/20 text-pink-300' }
+    };
+
+    /**
+     * Wraps a Python (.py) string into a valid TI-84 Plus CE Python AppVar (.8xv)
+     * with the 5-byte "PYCD\0" header and RAM storage flag (0x00).
+     */
+    function generateAppVar(codeString, originalName) {
+        logToUI(`Generating TI-Python AppVar structure for ${originalName}...`, "info");
+        const encoder = new TextEncoder();
+
+        // Normalize Windows CRLF line endings to Unix LF for the TI-Python editor
+        const normalizedCode = codeString.replace(/\r\n/g, '\n');
+        const codeBytes = encoder.encode(normalizedCode);
+
+        // TI-84 Plus CE Python AppVars require the 5-byte magic prefix: "PYCD\0"
+        const pyHeader = new Uint8Array([0x50, 0x59, 0x43, 0x44, 0x00]); // 'P','Y','C','D', 0x00
+        const payloadBytes = new Uint8Array(pyHeader.length + codeBytes.length);
+        payloadBytes.set(pyHeader, 0);
+        payloadBytes.set(codeBytes, pyHeader.length);
+
+        const dataSize = payloadBytes.length;
+        const varDataLen = dataSize + 2; // includes 2-byte inner length prefix
+        
+        // 17 bytes for variable entry header + varDataLen
+        const dataSection = new Uint8Array(17 + varDataLen);
+        let offset = 0;
+        
+        // Variable entry header length = 13 (0x000D)
+        dataSection[offset++] = 0x0D;
+        dataSection[offset++] = 0x00;
+
+        // Variable data length (little-endian)
+        dataSection[offset++] = varDataLen & 0xFF;
+        dataSection[offset++] = (varDataLen >> 8) & 0xFF;
+        dataSection[offset++] = 0x15; // Type 0x15 = AppVar
+        
+        // 8-byte padded name (Uppercase alphanumeric; TI-OS requires starting with A-Z)
+        let safeName = originalName.replace(/\.py$/i, '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+        if (!safeName || !/^[A-Z]/.test(safeName)) {
+            safeName = 'P' + safeName;
+        }
+        safeName = safeName.substring(0, 8);
+        for (let i = 0; i < 8; i++) {
+            dataSection[offset++] = i < safeName.length ? safeName.charCodeAt(i) : 0x00;
+        }
+        
+        dataSection[offset++] = 0x00; // Version
+        dataSection[offset++] = 0x00; // Flag: 0x00 = RAM (required so the Python App lists it immediately)
+        
+        // Variable data length again
+        dataSection[offset++] = varDataLen & 0xFF;
+        dataSection[offset++] = (varDataLen >> 8) & 0xFF;
+        
+        // Inner payload length (PYCD header + code)
+        dataSection[offset++] = dataSize & 0xFF;
+        dataSection[offset++] = (dataSize >> 8) & 0xFF;
+        
+        // Payload (PYCD\0 + Python source)
+        dataSection.set(payloadBytes, offset);
+
+        return wrapDataSectionInTiFile(dataSection, safeName + '.8xv');
+    }
+
+    /**
+     * Packs raw variable data bytes (from DUSB VPKT_VAR_CNTS) into a complete .8xv/.8xp TI file.
+     */
+    function packRawVarIntoTiFile(varName, varType, varDataBytes, archived = false, version = 0x00) {
+        const cleanName = varName.replace(/[^A-Z0-9]/gi, '').toUpperCase().substring(0, 8);
+        const varDataLen = varDataBytes.length;
+
+        const dataSection = new Uint8Array(17 + varDataLen);
+        let offset = 0;
+
+        // Entry header length = 13
+        dataSection[offset++] = 0x0D;
+        dataSection[offset++] = 0x00;
+
+        // Data length (little-endian)
+        dataSection[offset++] = varDataLen & 0xFF;
+        dataSection[offset++] = (varDataLen >> 8) & 0xFF;
+
+        // Variable type byte (e.g., 0x15 for AppVar, 0x05 for Program)
+        dataSection[offset++] = varType & 0xFF;
+
+        // 8-byte null-padded name
+        for (let i = 0; i < 8; i++) {
+            dataSection[offset++] = i < cleanName.length ? cleanName.charCodeAt(i) : 0x00;
+        }
+
+        // Version & Archive flag
+        dataSection[offset++] = version & 0xFF;
+        dataSection[offset++] = archived ? 0x80 : 0x00;
+
+        // Data length repeated
+        dataSection[offset++] = varDataLen & 0xFF;
+        dataSection[offset++] = (varDataLen >> 8) & 0xFF;
+
+        // Raw variable data bytes
+        dataSection.set(varDataBytes, offset);
+
+        const ext = (TI_VAR_TYPES[varType] && TI_VAR_TYPES[varType].ext) || '.8xv';
+        return wrapDataSectionInTiFile(dataSection, cleanName + ext);
+    }
+
+    /**
+     * Wraps a TI variable dataSection with the 55-byte **TI83F* header and 2-byte checksum.
+     */
+    function wrapDataSectionInTiFile(dataSection, outputFilename) {
+        let checksum = 0;
+        for (let i = 0; i < dataSection.length; i++) {
+            checksum = (checksum + dataSection[i]) & 0xFFFF;
+        }
+
+        const fileBytes = new Uint8Array(55 + dataSection.length + 2);
+        let offset = 0;
+
+        const sig = "**TI83F*";
+        for (let i = 0; i < 8; i++) {
+            fileBytes[offset++] = sig.charCodeAt(i);
+        }
+
+        fileBytes[offset++] = 0x1A;
+        fileBytes[offset++] = 0x0A;
+        fileBytes[offset++] = 0x00;
+
+        const comment = "Generated by WebUSB Manager";
+        for (let i = 0; i < 42; i++) {
+            fileBytes[offset++] = i < comment.length ? comment.charCodeAt(i) : 0x00;
+        }
+
+        fileBytes[offset++] = dataSection.length & 0xFF;
+        fileBytes[offset++] = (dataSection.length >> 8) & 0xFF;
+
+        fileBytes.set(dataSection, offset);
+        offset += dataSection.length;
+
+        fileBytes[offset++] = checksum & 0xFF;
+        fileBytes[offset++] = (checksum >> 8) & 0xFF;
+
+        return { bytes: fileBytes, name: outputFilename };
+    }
+
+    /**
+     * Unpacks a .8xv AppVar file into Python (.py) source code.
+     * Strips the 5-byte "PYCD\0" header if present and displays the unpacked code in the UI.
+     */
+    function unpack8xvToPy(fileBytes, fallbackName = "script") {
+        // Verify **TI83F* signature
+        const sig = String.fromCharCode(...fileBytes.slice(0, 8));
+        if (sig !== "**TI83F*") {
+            throw new Error("Invalid TI file signature (expected **TI83F*).");
+        }
+
+        // Parse variable entry starting at offset 55
+        const varType = fileBytes[55 + 4];
+        let rawVarName = "";
+        for (let i = 0; i < 8; i++) {
+            const ch = fileBytes[55 + 5 + i];
+            if (ch === 0x00) break;
+            rawVarName += String.fromCharCode(ch);
+        }
+        const cleanBaseName = (rawVarName || fallbackName.replace(/\.[^.]+$/, '')).toLowerCase();
+
+        const varDataLen = fileBytes[55 + 15] | (fileBytes[55 + 16] << 8);
+        const varData = fileBytes.slice(55 + 17, 55 + 17 + varDataLen);
+
+        if (varData.length < 2) {
+            throw new Error("AppVar data section is empty.");
+        }
+
+        // First 2 bytes of varData are the inner payload byte length
+        const innerLen = varData[0] | (varData[1] << 8);
+        let innerPayload = varData.slice(2, Math.min(varData.length, 2 + innerLen));
+
+        // Fallback if raw payload starts directly with "PYCD\0" without a 2-byte length prefix
+        if (
+            varData.length >= 5 &&
+            varData[0] === 0x50 &&
+            varData[1] === 0x59 &&
+            varData[2] === 0x43 &&
+            varData[3] === 0x44 &&
+            varData[4] === 0x00
+        ) {
+            innerPayload = varData;
+        }
+
+        // Check for TI-Python 5-byte magic header: "PYCD\0" (0x50 0x59 0x43 0x44 0x00)
+        const hasPycdHeader =
+            innerPayload.length >= 5 &&
+            innerPayload[0] === 0x50 &&
+            innerPayload[1] === 0x59 &&
+            innerPayload[2] === 0x43 &&
+            innerPayload[3] === 0x44 &&
+            innerPayload[4] === 0x00;
+
+        const sourceBytes = hasPycdHeader ? innerPayload.slice(5) : innerPayload;
+        const decoder = new TextDecoder('utf-8', { fatal: false });
+        const pySource = decoder.decode(sourceBytes);
+
+        // Update Unpacked Python UI panel
+        currentUnpackedPyText = pySource;
+        currentUnpackedPyName = `${cleanBaseName}.py`;
+
+        UI.unpackedSubtitle.textContent = hasPycdHeader
+            ? `Unpacked TI-Python AppVar (${rawVarName || cleanBaseName.toUpperCase()}) • PYCD header stripped`
+            : `Extracted text from ${varType === 0x15 ? 'AppVar' : 'TI Variable'} (${rawVarName || cleanBaseName.toUpperCase()})`;
+        UI.downloadPyName.textContent = currentUnpackedPyName;
+        UI.unpackedCodeBox.textContent = pySource || "# (Empty Python script)";
+        UI.unpackedEmpty.classList.add('hidden');
+        UI.unpackedCodeBox.classList.remove('hidden');
+        UI.unpackedActions.classList.remove('hidden');
+
+        logToUI(
+            hasPycdHeader
+                ? `Unpacked TI-Python script '${currentUnpackedPyName}' (${pySource.length} chars).`
+                : `Extracted ${pySource.length} chars into '${currentUnpackedPyName}' (no PYCD header found).`,
+            "success"
+        );
+
+        return { code: pySource, filename: currentUnpackedPyName, isPythonAppVar: hasPycdHeader };
+    }
+
+    // --- File Drop & Input Handling ---
+    function handleFile(file) {
+        const lower = file.name.toLowerCase();
+
+        if (lower.endsWith('.py')) {
+            logToUI(`Reading Python script: ${file.name}`, "info");
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const generated = generateAppVar(e.target.result, file.name);
+                    currentWrappedBytes = generated.bytes;
+                    currentFileName = generated.name;
+
+                    UI.calcFilename.textContent = currentFileName;
+                    UI.fileTypeBadge.textContent = "TI-Python (PYCD)";
+                    UI.calcFilesize.textContent = `${currentWrappedBytes.length} bytes • Target: RAM`;
+                    UI.convertedUI.classList.remove('hidden');
+
+                    if (activeCalculator) {
+                        UI.sendBtn.disabled = false;
+                    }
+                    logToUI(`Successfully built TI-Python AppVar ${currentFileName} (${currentWrappedBytes.length} bytes)`, "success");
+                } catch (err) {
+                    logToUI(`Failed to generate AppVar: ${err.message}`, "error");
+                }
+            };
+            reader.onerror = () => logToUI("Failed to read file.", "error");
+            reader.readAsText(file);
+        } else if (lower.endsWith('.8xv') || lower.endsWith('.8xp')) {
+            logToUI(`Reading TI file: ${file.name}`, "info");
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const bytes = new Uint8Array(e.target.result);
+                    currentWrappedBytes = bytes;
+                    currentFileName = file.name;
+
+                    UI.calcFilename.textContent = currentFileName;
+                    UI.fileTypeBadge.textContent = lower.endsWith('.8xv') ? "AppVar (.8xv)" : "Program (.8xp)";
+                    UI.calcFilesize.textContent = `${bytes.length} bytes • Ready to send or unpack`;
+                    UI.convertedUI.classList.remove('hidden');
+
+                    if (activeCalculator) {
+                        UI.sendBtn.disabled = false;
+                    }
+
+                    // Automatically unpack .8xv into .py
+                    unpack8xvToPy(bytes, file.name);
+                } catch (err) {
+                    logToUI(`Failed to unpack ${file.name}: ${err.message}`, "error");
+                }
+            };
+            reader.onerror = () => logToUI("Failed to read TI file.", "error");
+            reader.readAsArrayBuffer(file);
+        } else {
+            logToUI("Unsupported file type. Please select a .py or .8xv file.", "error");
+        }
+    }
+
+    UI.dropZone.addEventListener('dragover', (e) => { e.preventDefault(); UI.dropZone.classList.add('dragover'); });
+    UI.dropZone.addEventListener('dragleave', () => UI.dropZone.classList.remove('dragover'));
+    UI.dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        UI.dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    UI.dropZone.addEventListener('click', () => UI.fileInput.click());
+    UI.fileInput.addEventListener('change', (e) => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+    function triggerDownload(bytesOrText, filename, mimeType = "application/octet-stream") {
+        const blob = new Blob([bytesOrText], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    UI.downloadBtn.addEventListener('click', () => {
+        if (!currentWrappedBytes) return;
+        triggerDownload(currentWrappedBytes, currentFileName);
+        logToUI(`Saved ${currentFileName} to your computer.`, "info");
+    });
+
+    UI.downloadPyBtn.addEventListener('click', () => {
+        if (!currentUnpackedPyName) return;
+        triggerDownload(currentUnpackedPyText, currentUnpackedPyName, "text/x-python;charset=utf-8");
+        logToUI(`Saved unpacked Python file ${currentUnpackedPyName} to your computer.`, "success");
+    });
+
+    UI.copyPyBtn.addEventListener('click', () => {
+        if (!currentUnpackedPyText) return;
+        const tempArea = document.createElement('textarea');
+        tempArea.value = currentUnpackedPyText;
+        document.body.appendChild(tempArea);
+        tempArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempArea);
+        UI.copyPyBtn.textContent = "Copied!";
+        setTimeout(() => { UI.copyPyBtn.textContent = "Copy Code"; }, 1500);
+        logToUI("Copied Python source code to clipboard.", "info");
+    });
+
+    // =========================================================================
+    // 2. DIRECT USB (DUSB) PROTOCOL LAYER FOR TI-84 PLUS CE (TI -> PC)
+    // =========================================================================
+
+    const DUSB = {
+        RPKT_BUF_SIZE_REQ: 0x01,
+        RPKT_BUF_SIZE_ALLOC: 0x02,
+        RPKT_VIRT_DATA: 0x03,
+        RPKT_VIRT_DATA_LAST: 0x04,
+        RPKT_VIRT_DATA_ACK: 0x05,
+
+        VPKT_PING: 0x0001,
+        VPKT_PARM_REQ: 0x0006,
+        VPKT_PARM_SET: 0x0007,
+        VPKT_MODIFY_BEG: 0x0008,
+        VPKT_DIR_REQ: 0x0009,
+        VPKT_VAR_HDR: 0x000A,
+        VPKT_RTS: 0x000B,
+        VPKT_VAR_REQ: 0x000C,
+        VPKT_VAR_CNTS: 0x000D,
+        VPKT_DATA_ACK: 0xAA00,
+        VPKT_DELAY_ACK: 0xBB00,
+        VPKT_EOT: 0xDD00,
+        VPKT_ERROR: 0xEE00
+    };
+
+    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    /**
+     * Locates the open Texas Instruments USBDevice and its bulk IN / OUT endpoints,
+     * and initializes a persistent RX byte buffer so back-to-back packets in a single
+     * 64-byte USB frame are never lost.
+     */
+    async function getTiUsbEndpoints() {
+        const devices = await navigator.usb.getDevices();
+        const device = devices.find(d => d.vendorId === 0x0451);
+        if (!device) {
+            throw new Error("No paired Texas Instruments USB device found.");
+        }
+        if (!device.opened) {
+            await device.open();
+        }
+        if (!device.configuration) {
+            await device.selectConfiguration(1);
+        }
+        const iface = device.configuration.interfaces[0];
+        if (!iface.claimed) {
+            await device.claimInterface(iface.interfaceNumber);
+        }
+        const endpoints = iface.alternate.endpoints;
+        const epIn = endpoints.find(e => e.direction === 'in' && e.type === 'bulk');
+        const epOut = endpoints.find(e => e.direction === 'out' && e.type === 'bulk');
+        if (!epIn || !epOut) {
+            throw new Error("Could not locate bulk IN/OUT endpoints on calculator.");
+        }
+
+        return {
+            device,
+            epIn: epIn.endpointNumber,
+            epOut: epOut.endpointNumber,
+            rxBuffer: new Uint8Array(0)
+        };
+    }
+
+    /**
+     * Appends newly received USB bytes into the persistent stream buffer.
+     */
+    function appendRxBytes(usb, chunk) {
+        if (!chunk || chunk.length === 0) return;
+        const merged = new Uint8Array(usb.rxBuffer.length + chunk.length);
+        merged.set(usb.rxBuffer, 0);
+        merged.set(chunk, usb.rxBuffer.length);
+        usb.rxBuffer = merged;
+    }
+
+    /**
+     * Ensures at least `minBytes` are available in `usb.rxBuffer`.
+     */
+    async function ensureRxBytes(usb, minBytes) {
+        while (usb.rxBuffer.length < minBytes) {
+            let res;
+            try {
+                res = await usb.device.transferIn(usb.epIn, 1024);
+            } catch (err) {
+                if (err.message && err.message.includes('transfer error')) {
+                    try { await usb.device.clearHalt('in', usb.epIn); } catch (_) {}
+                    res = await usb.device.transferIn(usb.epIn, 1024);
+                } else {
+                    throw err;
+                }
+            }
+            if (res.status !== 'ok' || !res.data) {
+                throw new Error(`USB transferIn failed with status: ${res.status}`);
+            }
+            const chunk = new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength);
+            appendRxBytes(usb, chunk);
+        }
+    }
+
+    /**
+     * Sends a single raw DUSB packet (5-byte header + payload) with automatic halt recovery.
+     */
+    async function sendRawPacket(usb, rawType, payload = new Uint8Array(0)) {
+        const frame = new Uint8Array(5 + payload.length);
+        const view = new DataView(frame.buffer);
+        view.setUint32(0, payload.length, false); // Big-endian size
+        view.setUint8(4, rawType);
+        frame.set(payload, 5);
+        try {
+            await usb.device.transferOut(usb.epOut, frame);
+        } catch (err) {
+            if (err.message && err.message.includes('transfer error')) {
+                try { await usb.device.clearHalt('out', usb.epOut); } catch (_) {}
+                await usb.device.transferOut(usb.epOut, frame);
+            } else {
+                throw err;
+            }
+        }
+    }
+
+    /**
+     * Reads exactly one raw DUSB packet from `usb.rxBuffer`, preserving any trailing bytes
+     * belonging to subsequent packets coalesced in the same USB transfer.
+     */
+    async function recvRawPacket(usb) {
+        await ensureRxBytes(usb, 5);
+        const headerView = new DataView(usb.rxBuffer.buffer, usb.rxBuffer.byteOffset, 5);
+        const payloadSize = headerView.getUint32(0, false);
+        const rawType = headerView.getUint8(4);
+
+        const totalFrameSize = 5 + payloadSize;
+        await ensureRxBytes(usb, totalFrameSize);
+
+        const payload = usb.rxBuffer.slice(5, totalFrameSize);
+        usb.rxBuffer = usb.rxBuffer.slice(totalFrameSize);
+        return { rawType, payload };
+    }
+
+    /**
+     * Sends a DUSB Virtual Packet (automatically fragments if > 250 bytes and waits for raw ACKs).
+     */
+    async function sendVirtualPacket(usb, vType, vData = new Uint8Array(0)) {
+        const vFull = new Uint8Array(6 + vData.length);
+        const view = new DataView(vFull.buffer);
+        view.setUint32(0, vData.length, false); // Big-endian virtual size
+        view.setUint16(4, vType, false);        // Big-endian virtual type
+        vFull.set(vData, 6);
+
+        const maxChunk = 250;
+        let offset = 0;
+        while (offset < vFull.length || vFull.length === 0) {
+            const end = Math.min(offset + maxChunk, vFull.length);
+            const chunk = vFull.slice(offset, end);
+            const isLast = end >= vFull.length;
+            await sendRawPacket(usb, isLast ? DUSB.RPKT_VIRT_DATA_LAST : DUSB.RPKT_VIRT_DATA, chunk);
+
+            // Wait for raw ACK (0x05)
+            const ack = await recvRawPacket(usb);
+            if (ack.rawType !== DUSB.RPKT_VIRT_DATA_ACK) {
+                throw new Error(`Expected raw ACK (0x05), received 0x${ack.rawType.toString(16)}`);
+            }
+            offset = end;
+            if (vFull.length === 0) break;
+        }
+    }
+
+    /**
+     * Receives a complete DUSB Virtual Packet and sends raw ACKs for each chunk.
+     * Also automatically answers RPKT_BUF_SIZE_REQ (0x01) when the calculator initiates [2nd][LINK] -> TRANSMIT.
+     */
+    async function recvVirtualPacket(usb) {
+        const virtChunks = [];
+        let virtTotal = 0;
+
+        while (true) {
+            const raw = await recvRawPacket(usb);
+            if (raw.rawType === DUSB.RPKT_VIRT_DATA_ACK) {
+                continue;
+            }
+            if (raw.rawType === DUSB.RPKT_BUF_SIZE_REQ) {
+                // Calculator initiated a link session ([2nd] [LINK] -> TRANSMIT); echo negotiated buffer size
+                let reqSize = 1024;
+                if (raw.payload.length >= 4) {
+                    const pView = new DataView(raw.payload.buffer, raw.payload.byteOffset, 4);
+                    const calcReq = pView.getUint32(0, false);
+                    if (calcReq > 0) reqSize = Math.min(calcReq, 1024);
+                }
+                const alloc = new Uint8Array(4);
+                new DataView(alloc.buffer).setUint32(0, reqSize, false);
+                await sendRawPacket(usb, DUSB.RPKT_BUF_SIZE_ALLOC, alloc);
+                continue;
+            }
+            if (raw.rawType === DUSB.RPKT_VIRT_DATA || raw.rawType === DUSB.RPKT_VIRT_DATA_LAST) {
+                // Acknowledge raw packet immediately with [0xE0, 0x00]
+                await sendRawPacket(usb, DUSB.RPKT_VIRT_DATA_ACK, new Uint8Array([0xE0, 0x00]));
+                virtChunks.push(raw.payload);
+                virtTotal += raw.payload.length;
+                if (raw.rawType === DUSB.RPKT_VIRT_DATA_LAST) {
+                    break;
+                }
+            } else {
+                throw new Error(`Unexpected raw DUSB packet type: 0x${raw.rawType.toString(16)}`);
+            }
+        }
+
+        const vFull = new Uint8Array(virtTotal);
+        let offset = 0;
+        for (const c of virtChunks) {
+            vFull.set(c, offset);
+            offset += c.length;
+        }
+
+        if (vFull.length < 6) {
+            throw new Error("Received truncated DUSB virtual packet.");
+        }
+
+        const view = new DataView(vFull.buffer);
+        const vSize = view.getUint32(0, false);
+        const vType = view.getUint16(4, false);
+        const vData = vFull.slice(6, 6 + vSize);
+        return { vType, vData };
+    }
+
+    /**
+     * Parses either a DUSB VPKT_VAR_HDR (0x000A) or VPKT_RTS (0x000B) payload on TI-84 Plus CE.
+     *
+     * Verified TI-84 Plus CE wire layout (from device VAR_HDR dump):
+     *   0x000A (VPKT_VAR_HDR):
+     *     LL LL (2B char count) | UU ... (LL bytes) | 0x00 (1B NUL) | NN NN (2B nAttrs) | [ II II (2B id) | VV (1B valid) | JJ JJ (2B len) | DD... ]
+     *   0x000B (VPKT_RTS):
+     *     LL LL (2B char count) | UU ... (LL bytes) | 0x00 (1B NUL) | SS SS SS SS (4B size) | FF (1B flags) | NN NN (2B nAttrs) | [ II II (2B id) | JJ JJ (2B len) | DD... ]
+     */
+    function parseDusbVarHeader(vData, isRts = false) {
+        const view = new DataView(vData.buffer, vData.byteOffset, vData.byteLength);
+        const decoder = new TextDecoder('ascii');
+        let offset = 0;
+
+        if (vData.byteLength < 4) {
+            throw new Error(`Header packet too short (${vData.byteLength} bytes).`);
+        }
+
+        // Read 2-byte big-endian variable name character count (does NOT include trailing NUL byte)
+        const nameLen = view.getUint16(offset, false);
+        offset += 2;
+
+        const name = nameLen > 0 && offset + nameLen <= vData.byteLength
+            ? decoder.decode(vData.slice(offset, offset + nameLen)).replace(/\0+$/, '')
+            : 'UNNAMED';
+        offset += nameLen;
+
+        // Skip the separate trailing 0x00 NUL terminator byte present after the name characters
+        if (offset < vData.byteLength && vData[offset] === 0x00) {
+            offset += 1;
+        }
+
+        let size = 0;
+        let varType = 0x15;
+        let rawTypeAttr = null;
+        let archived = false;
+        let version = 0x00;
+
+        // VPKT_RTS (0x000B) includes 4-byte var_size + 1-byte var_flags right before n_attrs
+        if (isRts && offset + 5 <= vData.byteLength) {
+            size = view.getUint32(offset, false);
+            offset += 4;
+            archived = vData[offset] !== 0x00;
+            offset += 1;
+        }
+
+        if (offset + 2 > vData.byteLength) {
+            return { name, size, varType, rawTypeAttr, archived, version };
+        }
+
+        // Handle either 2-byte or 4-byte big-endian nAttrs count
+        let nAttrs = view.getUint16(offset, false);
+        if (nAttrs === 0 && offset + 4 <= vData.byteLength) {
+            const next16 = view.getUint16(offset + 2, false);
+            if (next16 > 0 && next16 <= 32) {
+                offset += 2;
+                nAttrs = next16;
+            }
+        }
+        offset += 2;
+
+        for (let i = 0; i < nAttrs; i++) {
+            if (offset + 2 > vData.byteLength) break;
+            const attrId = view.getUint16(offset, false);
+            offset += 2;
+
+            // VPKT_VAR_HDR (0x000A) includes a 1-byte validity flag (VV: 0x00 = present, non-zero = absent)
+            if (!isRts) {
+                if (offset + 1 > vData.byteLength) break;
+                const validFlag = vData[offset++];
+                if (validFlag !== 0x00) {
+                    continue;
+                }
+            }
+
+            if (offset + 2 > vData.byteLength) break;
+            const attrLen = view.getUint16(offset, false);
+            offset += 2;
+            if (offset + attrLen > vData.byteLength) break;
+            const attrVal = vData.slice(offset, offset + attrLen);
+            offset += attrLen;
+
+            if (attrId === 0x0001) {
+                const aView = new DataView(attrVal.buffer, attrVal.byteOffset, attrVal.byteLength);
+                if (attrLen >= 4) {
+                    size = aView.getUint32(0, false);
+                } else if (attrLen === 2) {
+                    size = aView.getUint16(0, false);
+                }
+            } else if ((attrId === 0x0002 || attrId === 0x0011) && attrLen >= 1) {
+                rawTypeAttr = attrVal;
+                varType = attrVal[attrLen - 1];
+            } else if (attrId === 0x0003 && attrLen >= 1) {
+                archived = attrVal[0] !== 0x00;
+            } else if ((attrId === 0x0008 || attrId === 0x0041) && attrLen >= 1) {
+                version = attrVal[0];
+            }
+        }
+
+        return { name, size, varType, rawTypeAttr, archived, version };
+    }
+
+    /**
+     * Helper to format a Uint8Array as readable hex bytes for terminal diagnostics.
+     */
+    function toHex(bytes, maxLen = 64) {
+        const slice = bytes.slice(0, maxLen);
+        const hex = Array.from(slice).map(b => b.toString(16).padStart(2, '0')).join(' ');
+        return bytes.length > maxLen ? `${hex} ... (${bytes.length}B total)` : hex;
+    }
+
+    /**
+     * Queries the TI-84 Plus CE directory list via DUSB VPKT_DIR_REQ (0x0009).
+     */
+    async function fetchCalculatorDirectory() {
+        if (!activeCalculator) return;
+        if (usbBusy) {
+            logToUI("USB bus is currently busy. Please wait for the active operation to finish.", "warn");
+            return;
+        }
+
+        usbBusy = true;
+        UI.refreshFilesBtn.disabled = true;
+        const origLabel = UI.refreshFilesBtn.innerHTML;
+        UI.refreshFilesBtn.textContent = "Scanning TI...";
+
+        try {
+            const usb = await getTiUsbEndpoints();
+            logToUI("Requesting directory list from TI-84 Plus CE...", "system");
+
+            // Build VPKT_DIR_REQ requesting attributes: Size (0x0001), Type (0x0002), Archived (0x0003), Version (0x0008)
+            // with wildcard filter Type = 0xF00F (all standard variables & AppVars)
+            const req = new Uint8Array([
+                0x00, 0x00, 0x00, 0x04, // 4 requested attributes
+                0x00, 0x01,             // ATTR_VAR_SIZE
+                0x00, 0x02,             // ATTR_VAR_TYPE
+                0x00, 0x03,             // ATTR_ARCHIVED
+                0x00, 0x08,             // ATTR_VAR_VERSION
+                0x00, 0x00, 0x00, 0x01, // 1 filter comparison
+                0x00, 0x02,             // Compare ATTR_VAR_TYPE
+                0x00, 0x02,             // 2 bytes value
+                0xF0, 0x0F              // Wildcard all variable types
+            ]);
+
+            await sendVirtualPacket(usb, DUSB.VPKT_DIR_REQ, req);
+
+            const found = [];
+            let loggedSampleHdr = false;
+            while (true) {
+                const pkt = await recvVirtualPacket(usb);
+                if (pkt.vType === DUSB.VPKT_DELAY_ACK) {
+                    // Calculator is scanning memory; wait briefly and continue reading
+                    await sleep(100);
+                } else if (pkt.vType === DUSB.VPKT_EOT) {
+                    // End of directory stream (acknowledged at raw packet layer; do NOT send VPKT_DATA_ACK)
+                    break;
+                } else if (pkt.vType === DUSB.VPKT_VAR_HDR) {
+                    if (!loggedSampleHdr) {
+                        logToUI(`[DEBUG] Sample VAR_HDR hex: ${toHex(pkt.vData)}`, "info");
+                        loggedSampleHdr = true;
+                    }
+                    // Directory entries stream continuously after raw ACK (0x05); do NOT send VPKT_DATA_ACK here
+                    try {
+                        const info = parseDusbVarHeader(pkt.vData, false);
+                        found.push(info);
+                    } catch (parseErr) {
+                        logToUI(`Warning: Could not parse a directory entry (${parseErr.message})`, "warn");
+                    }
+                } else if (pkt.vType === DUSB.VPKT_ERROR) {
+                    const errCode = pkt.vData.length >= 2 ? ((pkt.vData[0] << 8) | pkt.vData[1]) : 0;
+                    throw new Error(`Calculator returned DUSB error 0x${errCode.toString(16)}`);
+                } else {
+                    logToUI(`Skipping unexpected packet 0x${pkt.vType.toString(16)} during directory scan.`, "warn");
+                }
+            }
+
+            calculatorFiles = found;
+            renderCalculatorFileList();
+            logToUI(`Directory scan complete: found ${found.length} variable(s) on calculator.`, "success");
+        } catch (err) {
+            logToUI(`Directory scan failed: ${err.message}`, "error");
+        } finally {
+            usbBusy = false;
+            UI.refreshFilesBtn.disabled = false;
+            UI.refreshFilesBtn.innerHTML = origLabel;
+        }
+    }
+
+    /**
+     * Builds the VPKT_VAR_REQ (0x000C) payload used by TI-84 Plus CE:
+     *   folder | name | timeout | requested attribute IDs | datatype filter | reserved
+     */
+    function buildVarReqPayload(item) {
+        const encoder = new TextEncoder();
+        const nameBytes = encoder.encode(item.name);
+        if (nameBytes.length > 0xFF) {
+            throw new Error(`Calculator variable name is too long: ${item.name}`);
+        }
+
+        const typeBytes = new Uint8Array([0xF0, 0x0F, 0x00, item.varType]);
+        const aids = [0x0003, 0x0008];
+        const req = new Uint8Array(1 + 1 + nameBytes.length + 1 + 5 + 2 + aids.length * 2 + 2 + 4 + typeBytes.length + 2);
+        const view = new DataView(req.buffer);
+        let offset = 0;
+
+        // Folder and variable names use one-byte lengths followed by NUL-terminated text.
+        req[offset++] = 0x00;
+        req[offset++] = nameBytes.length;
+        req.set(nameBytes, offset);
+        offset += nameBytes.length;
+        req[offset++] = 0x00;
+
+        // Fixed request options required by the VAR_REQ wire format.
+        req[offset++] = 0x01;
+        req.set([0xFF, 0xFF, 0xFF, 0xFF], offset);
+        offset += 4;
+
+        view.setUint16(offset, aids.length, false);
+        offset += 2;
+        for (const aid of aids) {
+            view.setUint16(offset, aid, false);
+            offset += 2;
+        }
+
+        view.setUint16(offset, 1, false);
+        offset += 2;
+        view.setUint16(offset, 0x0011, false);
+        offset += 2;
+        view.setUint16(offset, typeBytes.length, false);
+        offset += 2;
+        req.set(typeBytes, offset);
+        offset += typeBytes.length;
+
+        req[offset++] = 0x00;
+        req[offset++] = 0x00;
+
+        return req;
+    }
+
+    /**
+     * Pulls a single variable from the TI-84 Plus CE via VPKT_VAR_REQ (0x000C),
+     * saves it as .8xv/.8xp, and automatically unpacks .8xv into .py!
+     */
+    async function pullFileFromCalculator(item, downloadOriginal = false) {
+        if (!activeCalculator) return;
+        if (usbBusy) {
+            logToUI("USB bus is busy. Please wait.", "warn");
+            return;
+        }
+
+        usbBusy = true;
+        try {
+            const usb = await getTiUsbEndpoints();
+            logToUI(`Pulling '${item.name}' from calculator...`, "system");
+
+            const req = buildVarReqPayload(item);
+            logToUI(`[DEBUG] Sending VAR_REQ: ${toHex(req)}`, "info");
+            await sendVirtualPacket(usb, DUSB.VPKT_VAR_REQ, req);
+            await receiveRequestedVariable(usb, downloadOriginal);
+        } catch (err) {
+            logToUI(`Failed to pull '${item.name}': ${err.message}`, "error");
+        } finally {
+            usbBusy = false;
+        }
+    }
+
+    async function receiveNextVariablePacket(usb) {
+        while (true) {
+            const pkt = await recvVirtualPacket(usb);
+            if (pkt.vType === DUSB.VPKT_DELAY_ACK) {
+                await sleep(100);
+                continue;
+            }
+            if (pkt.vType === DUSB.VPKT_ERROR) {
+                const errCode = pkt.vData.length >= 2 ? ((pkt.vData[0] << 8) | pkt.vData[1]) : 0;
+                throw new Error(`Calculator returned DUSB error 0x${errCode.toString(16)}`);
+            }
+            return pkt;
+        }
+    }
+
+    async function receiveRequestedVariable(usb, downloadOriginal) {
+        const headerPacket = await receiveNextVariablePacket(usb);
+        if (headerPacket.vType !== DUSB.VPKT_VAR_HDR) {
+            throw new Error(`Expected variable header (0x000A), received 0x${headerPacket.vType.toString(16)}`);
+        }
+        const header = parseDusbVarHeader(headerPacket.vData);
+
+        // A requested-variable response streams VAR_HDR then VAR_CNTS; raw packet ACKs are handled by recvVirtualPacket.
+        const contentsPacket = await receiveNextVariablePacket(usb);
+        if (contentsPacket.vType !== DUSB.VPKT_VAR_CNTS) {
+            throw new Error(`Expected variable contents (0x000D), received 0x${contentsPacket.vType.toString(16)}`);
+        }
+
+        saveReceivedVariable(header, contentsPacket.vData, downloadOriginal);
+    }
+
+    function saveReceivedVariable(header, varDataBytes, downloadOriginal = false) {
+        const packed = packRawVarIntoTiFile(
+            header.name,
+            header.varType,
+            varDataBytes,
+            header.archived,
+            header.version
+        );
+
+        currentWrappedBytes = packed.bytes;
+        currentFileName = packed.name;
+        UI.calcFilename.textContent = packed.name;
+        UI.fileTypeBadge.textContent = header.varType === 0x15 ? "Received AppVar" : "Received Program";
+        UI.calcFilesize.textContent = `${packed.bytes.length} bytes • Pulled from TI`;
+        UI.convertedUI.classList.remove('hidden');
+
+        logToUI(`Received ${packed.name} (${packed.bytes.length} bytes) from calculator!`, "success");
+
+        if (downloadOriginal) {
+            triggerDownload(packed.bytes, packed.name);
+            logToUI(`Downloaded original TI file ${packed.name} to your computer.`, "success");
+            return;
+        }
+
+        if (header.varType === 0x15) {
+            try {
+                unpack8xvToPy(packed.bytes, header.name);
+            } catch (unpackErr) {
+                logToUI(`Note: Could not unpack ${packed.name} as text/Python: ${unpackErr.message}`, "warn");
+            }
+        } else {
+            triggerDownload(packed.bytes, packed.name);
+            logToUI(`Downloaded ${packed.name} to your computer.`, "info");
+        }
+    }
+
+    /**
+     * Completes a DUSB variable receive sequence (used by both pullFileFromCalculator and Link Listen mode).
+     */
+    async function receiveDusbVariableStream(usb, firstPacket = null) {
+        let currentHeader = null;
+        let receivedCount = 0;
+
+        while (true) {
+            const pkt = (receivedCount === 0 && firstPacket) ? firstPacket : await recvVirtualPacket(usb);
+
+            if (pkt.vType === DUSB.VPKT_DELAY_ACK) {
+                await sleep(100);
+            } else if (pkt.vType === DUSB.VPKT_VAR_HDR || pkt.vType === DUSB.VPKT_RTS) {
+                // Acknowledge header immediately with VPKT_DATA_ACK (0xAA00, payload = [0x01])
+                await sendVirtualPacket(usb, DUSB.VPKT_DATA_ACK, new Uint8Array([0x01]));
+                const isRts = pkt.vType === DUSB.VPKT_RTS;
+                currentHeader = parseDusbVarHeader(pkt.vData, isRts);
+                logToUI(`Receiving '${currentHeader.name}' (${currentHeader.size} bytes)...`, "info");
+            } else if (pkt.vType === DUSB.VPKT_VAR_CNTS) {
+                if (!currentHeader) {
+                    throw new Error("Received VAR_CNTS without preceding variable header.");
+                }
+                // Acknowledge variable contents receipt with VPKT_DATA_ACK (0xAA00, payload = [0x01])
+                await sendVirtualPacket(usb, DUSB.VPKT_DATA_ACK, new Uint8Array([0x01]));
+
+                saveReceivedVariable(currentHeader, pkt.vData);
+
+                receivedCount++;
+                currentHeader = null;
+            } else if (pkt.vType === DUSB.VPKT_EOT) {
+                break;
+            } else if (pkt.vType === DUSB.VPKT_ERROR) {
+                const errCode = pkt.vData.length >= 2 ? ((pkt.vData[0] << 8) | pkt.vData[1]) : 0;
+                throw new Error(`Calculator cancelled or reported error 0x${errCode.toString(16)}`);
+            }
+        }
+    }
+
+    /**
+     * Toggles Link Listen Mode so the user can press [2nd] [LINK] -> SEND on the TI-84 Plus CE.
+     */
+    async function toggleLinkListenMode() {
+        if (!activeCalculator) return;
+
+        if (isListeningLink) {
+            isListeningLink = false;
+            UI.linkListenBanner.classList.add('hidden');
+            UI.linkListenText.textContent = "Receive via [2nd] [LINK]";
+            UI.linkListenBtn.classList.replace('bg-amber-600', 'bg-purple-600');
+            UI.linkListenBtn.classList.replace('hover:bg-amber-500', 'hover:bg-purple-500');
+            logToUI("Stopping Link Listen mode...", "info");
+            try {
+                const devices = await navigator.usb.getDevices();
+                const dev = devices.find(d => d.vendorId === 0x0451);
+                if (dev && dev.opened && dev.configuration) {
+                    const ifaceNum = dev.configuration.interfaces[0].interfaceNumber;
+                    await dev.releaseInterface(ifaceNum);
+                    await dev.claimInterface(ifaceNum);
+                }
+            } catch (_) {
+                // Safe ignore if no pending transfer was active
+            }
+            return;
+        }
+
+        if (usbBusy) {
+            logToUI("USB bus is currently busy. Please wait before starting Link Listen mode.", "warn");
+            return;
+        }
+
+        isListeningLink = true;
+        usbBusy = true;
+        UI.linkListenBanner.classList.remove('hidden');
+        UI.linkListenText.textContent = "Stop Listening";
+        UI.linkListenBtn.classList.replace('bg-purple-600', 'bg-amber-600');
+        UI.linkListenBtn.classList.replace('hover:bg-purple-500', 'hover:bg-amber-500');
+        logToUI("Link Listen active: On your TI-84 Plus CE, press [2nd] [LINK], select a file, and press TRANSMIT.", "system");
+
+        try {
+            const usb = await getTiUsbEndpoints();
+            while (isListeningLink) {
+                const pkt = await recvVirtualPacket(usb);
+                if (!isListeningLink) break;
+                if (pkt.vType === DUSB.VPKT_PING) {
+                    // Echo ping response if the calculator sends a mode/ping packet first
+                    await sendVirtualPacket(usb, DUSB.VPKT_DATA_ACK, new Uint8Array([0x01]));
+                } else if (pkt.vType === DUSB.VPKT_VAR_HDR || pkt.vType === DUSB.VPKT_RTS) {
+                    await receiveDusbVariableStream(usb, pkt);
+                    logToUI("Link transfer finished! Still listening for more files (click Stop Listening when done).", "success");
+                }
+            }
+        } catch (err) {
+            if (isListeningLink) {
+                logToUI(`Link Listen stopped: ${err.message}`, "warn");
+            }
+        } finally {
+            isListeningLink = false;
+            usbBusy = false;
+            UI.linkListenBanner.classList.add('hidden');
+            UI.linkListenText.textContent = "Receive via [2nd] [LINK]";
+            UI.linkListenBtn.classList.replace('bg-amber-600', 'bg-purple-600');
+            UI.linkListenBtn.classList.replace('hover:bg-amber-500', 'hover:bg-purple-500');
+        }
+    }
+
+    /**
+     * Renders the filtered list of variables discovered on the calculator.
+     */
+    function renderCalculatorFileList() {
+        const query = UI.fileFilterInput.value.trim().toLowerCase();
+        const typeFilter = UI.typeFilterSelect.value;
+
+        const filtered = calculatorFiles.filter(item => {
+            if (typeFilter === 'appvar' && item.varType !== 0x15) return false;
+            if (typeFilter === 'program' && item.varType !== 0x05 && item.varType !== 0x06) return false;
+            if (!query) return true;
+            const meta = TI_VAR_TYPES[item.varType] || { label: 'Variable', ext: '.8xv' };
+            return (
+                item.name.toLowerCase().includes(query) ||
+                meta.label.toLowerCase().includes(query) ||
+                meta.ext.toLowerCase().includes(query)
+            );
+        });
+
+        if (filtered.length === 0) {
+            UI.calcFileList.innerHTML = `<div class="p-8 text-center text-slate-500 text-sm">No matching variables found on calculator.</div>`;
+            return;
+        }
+
+        UI.calcFileList.innerHTML = '';
+        filtered.forEach(item => {
+            const meta = TI_VAR_TYPES[item.varType] || { label: `Type 0x${item.varType.toString(16)}`, ext: '.8xv', badge: 'bg-slate-700 text-slate-300' };
+            const isAppVar = item.varType === 0x15;
+
+            const row = document.createElement('div');
+            row.className = "px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-800/60 transition-colors";
+            row.innerHTML = `
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <span class="font-mono font-semibold text-sm text-slate-100 truncate">${item.name}</span>
+                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded ${meta.badge}">${meta.label}</span>
+                        <span class="text-[10px] font-medium px-1.5 py-0.5 rounded ${item.archived ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'}">${item.archived ? 'Archive' : 'RAM'}</span>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-0.5">${item.size} bytes • <span class="font-mono">${meta.ext}</span></p>
+                </div>
+                <div class="flex flex-shrink-0 flex-wrap justify-end gap-2">
+                    <button class="download-var-btn text-xs bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold py-1.5 px-3 rounded-lg transition-colors flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        Download
+                    </button>
+                    ${isAppVar ? '<button class="unpack-var-btn text-xs bg-blue-600 hover:bg-blue-500 text-white font-semibold py-1.5 px-3 rounded-lg transition-colors">Unpack .py</button>' : ''}
+                </div>
+            `;
+            row.querySelector('.download-var-btn').addEventListener('click', () => pullFileFromCalculator(item, true));
+            row.querySelector('.unpack-var-btn')?.addEventListener('click', () => pullFileFromCalculator(item));
+            UI.calcFileList.appendChild(row);
+        });
+    }
+
+    UI.refreshFilesBtn.addEventListener('click', fetchCalculatorDirectory);
+    UI.linkListenBtn.addEventListener('click', toggleLinkListenMode);
+    UI.fileFilterInput.addEventListener('input', renderCalculatorFileList);
+    UI.typeFilterSelect.addEventListener('change', renderCalculatorFileList);
+
+    // =========================================================================
+    // 3. WEBUSВ & TICALC-USB CONNECTION LOGIC (PC -> TI)
+    // =========================================================================
+    function handleCalculatorConnected(calculator) {
+        activeCalculator = calculator;
+        const deviceName = calculator.name || "TI-84 Plus CE";
+        logToUI(`Connected to calculator: ${deviceName}`, "success");
+        
+        UI.statusText.textContent = "Connected";
+        UI.statusText.classList.replace('text-red-400', 'text-emerald-400');
+        UI.btnConnect.textContent = "Connected";
+        UI.btnConnect.classList.replace('bg-blue-600', 'bg-emerald-600');
+        UI.btnConnect.classList.replace('hover:bg-blue-500', 'hover:bg-emerald-500');
+        
+        UI.transferPanel.classList.remove('opacity-50', 'pointer-events-none');
+        UI.targetDeviceName.textContent = deviceName;
+        
+        if (currentWrappedBytes) {
+            UI.sendBtn.disabled = false;
+        }
+
+        // Check readiness & free memory
+        calculator.isReady().then(async ready => {
+            if (ready) {
+                logToUI("Calculator handshake complete. Ready for two-way transfers.", "system");
+                try {
+                    const mem = await calculator.getFreeMem();
+                    if (mem) {
+                        const ramVal = mem.freeRam ?? mem.ram ?? 'N/A';
+                        const flashVal = mem.freeFlash ?? mem.flash ?? 'N/A';
+                        logToUI(`Device Memory — RAM: ${ramVal} bytes | Archive: ${flashVal} bytes`, "info");
+                    }
+                } catch (_) {
+                    // Optional memory query
+                }
+            } else {
+                logToUI("Calculator connected, waiting for ready state (ensure it is awake on the home screen).", "warn");
+            }
+        }).catch(err => {
+            logToUI(`Handshake warning: ${err.message}`, "warn");
+        });
+    }
+
+    function handleCalculatorDisconnected() {
+        logToUI("Calculator disconnected.", "warn");
+        activeCalculator = null;
+        isListeningLink = false;
+        usbBusy = false;
+        
+        UI.statusText.textContent = "Disconnected";
+        UI.statusText.classList.replace('text-emerald-400', 'text-red-400');
+        UI.btnConnect.textContent = "Connect Calculator";
+        UI.btnConnect.classList.replace('bg-emerald-600', 'bg-blue-600');
+        UI.btnConnect.classList.replace('hover:bg-emerald-500', 'hover:bg-blue-500');
+        
+        UI.transferPanel.classList.add('opacity-50', 'pointer-events-none');
+        UI.targetDeviceName.textContent = "Not Connected";
+        UI.sendBtn.disabled = true;
+    }
+
+    // Attach listeners BEFORE init() so previously paired devices auto-connect cleanly
+    if (!navigator.usb) {
+        logToUI("WebUSB is not supported in this browser. Please use Google Chrome or Microsoft Edge.", "error");
+        UI.btnConnect.disabled = true;
+        UI.btnConnect.classList.add('opacity-50', 'cursor-not-allowed');
+    } else {
+        ticalc.addEventListener('connect', handleCalculatorConnected);
+        ticalc.addEventListener('disconnect', handleCalculatorDisconnected);
+
+        navigator.usb.addEventListener('disconnect', (e) => {
+            if (e.device && e.device.vendorId === 0x0451) {
+                logToUI(`USB hardware detached: ${e.device.productName || 'TI Calculator'}`, "warn");
+                handleCalculatorDisconnected();
+            }
+        });
+
+        // Initialize library with supportLevel: 'none' to allow all TI-84 Plus CE hardware revisions
+        (async () => {
+            try {
+                logToUI("Initializing ticalc-usb driver (supportLevel: none)...", "info");
+                await ticalc.init({ supportLevel: 'none' });
+                logToUI("Driver initialization complete.", "info");
+            } catch (err) {
+                logToUI(`Driver init note: ${err.message}`, "warn");
+            }
+        })();
+    }
+
+    UI.btnConnect.addEventListener('click', async () => {
+        if (!navigator.usb) return;
+        try {
+            logToUI("Opening browser USB device chooser...", "system");
+            await ticalc.choose();
+        } catch (err) {
+            if (err && (err.name === 'SecurityError' || (err.message && err.message.includes('permissions policy')))) {
+                document.getElementById('usbWarning').classList.remove('hidden');
+            }
+            logToUI(`Connection prompt closed or failed: ${err.message || err}`, "error");
+        }
+    });
+
+    // --- Send File to Calculator (PC -> TI) ---
+    UI.sendBtn.addEventListener('click', async () => {
+        if (!activeCalculator || !currentWrappedBytes) return;
+        if (usbBusy) {
+            logToUI("USB bus is busy. Please wait for the active transfer to finish.", "warn");
+            return;
+        }
+        
+        usbBusy = true;
+        const originalBtnHTML = UI.sendBtn.innerHTML;
+        UI.sendBtn.disabled = true;
+        UI.sendBtn.innerHTML = `<svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Sending...`;
+        
+        logToUI(`Preparing ${currentFileName} for transfer...`, "system");
+        
+        try {
+            const parsedFile = tifiles.parseFile(currentWrappedBytes);
+            
+            if (!tifiles.isValid(parsedFile)) {
+                throw new Error("Generated TI file structure failed validation.");
+            }
+            
+            if (typeof activeCalculator.canReceive === 'function' && !activeCalculator.canReceive(parsedFile)) {
+                logToUI("Warning: Calculator reported compatibility uncertainty, attempting transfer anyway...", "warn");
+            }
+            
+            logToUI("Transmitting over WebUSB to TI-84 Plus CE...", "info");
+            await activeCalculator.sendFile(parsedFile);
+            
+            logToUI(`Transfer complete! '${currentFileName}' is now on your calculator (open Python App -> File Manager to run it).`, "success");
+        } catch (err) {
+            logToUI(`Transfer failed: ${err.message || err}`, "error");
+        } finally {
+            usbBusy = false;
+            UI.sendBtn.disabled = false;
+            UI.sendBtn.innerHTML = originalBtnHTML;
+        }
+    });
+</script>
+
+</body>
+</html>
