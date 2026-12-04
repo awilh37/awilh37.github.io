@@ -502,28 +502,28 @@
         const innerLen = varData[0] | (varData[1] << 8);
         let innerPayload = varData.slice(2, Math.min(varData.length, 2 + innerLen));
 
-        // Fallback if raw payload starts directly with "PYCD\0" without a 2-byte length prefix
+        // Some calculator AppVars store the PYCD payload directly, without a 2-byte length prefix.
         if (
             varData.length >= 5 &&
             varData[0] === 0x50 &&
             varData[1] === 0x59 &&
             varData[2] === 0x43 &&
-            varData[3] === 0x44 &&
-            varData[4] === 0x00
+            varData[3] === 0x44
         ) {
             innerPayload = varData;
         }
 
-        // Check for TI-Python 5-byte magic header: "PYCD\0" (0x50 0x59 0x43 0x44 0x00)
-        const hasPycdHeader =
+        // TI-Python headers end at the NUL after the magic and optional metadata/filename.
+        const hasPycdMagic =
             innerPayload.length >= 5 &&
             innerPayload[0] === 0x50 &&
             innerPayload[1] === 0x59 &&
             innerPayload[2] === 0x43 &&
-            innerPayload[3] === 0x44 &&
-            innerPayload[4] === 0x00;
+            innerPayload[3] === 0x44;
+        const pycdHeaderEnd = hasPycdMagic ? innerPayload.indexOf(0x00, 4) : -1;
+        const hasPycdHeader = pycdHeaderEnd !== -1;
 
-        const sourceBytes = hasPycdHeader ? innerPayload.slice(5) : innerPayload;
+        const sourceBytes = hasPycdHeader ? innerPayload.slice(pycdHeaderEnd + 1) : innerPayload;
         const decoder = new TextDecoder('utf-8', { fatal: false });
         const pySource = decoder.decode(sourceBytes);
 
